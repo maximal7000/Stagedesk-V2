@@ -130,6 +130,7 @@ export default function SubstitutionsView({ view, onPageCount, twoColumns = fals
 // after the other, each with all its pages.
 const STACK_BELOW_REM = 100
 const MIN_DAY_HEIGHT_REM = 30
+const DAY_GAP_REM = 1.25
 
 // Busy days (more pages than data.expand_pages): today takes both areas as a pair of pages instead of
 // tomorrow. Decided on the page count shown now; a pair card is never wider than a day card, so it has at
@@ -148,11 +149,17 @@ function DayColumns({ data, seconds, onPageCount, twoColumns }) {
   const stacked = days.length > 1 && height > width && height / remPx >= days.length * MIN_DAY_HEIGHT_REM
   const oneByOne = !stacked && days.length > 1 && width > 0 && width / remPx < STACK_BELOW_REM
   const paired = twoColumns || (days.length > 1 && !oneByOne && expandWanted(todayPages, data.expand_pages))
+  // Taller than wide (portrait): the pair would be two cards one above the other with a gap between them,
+  // so today is one card over the whole height instead and its rows run on without a break
+  const tall = paired && height > width
   const shown = oneByOne ? [turn % days.length] : days.map((_, i) => i)
   return (
-    <div ref={ref} data-days={paired ? 'pair' : stacked ? 'stacked' : oneByOne ? 'one-by-one' : 'side-by-side'}
+    <div ref={ref} data-days={tall ? 'tall' : paired ? 'pair' : stacked ? 'stacked' : oneByOne ? 'one-by-one' : 'side-by-side'}
       className={`flex h-full gap-[1.25rem] ${stacked ? 'flex-col' : ''}`}>
-      {paired
+      {tall
+        ? <DayTall day={days[0]} news={data.news} columns={columns} seconds={seconds} onPageCount={reportToday}
+          areaHeight={height} gap={DAY_GAP_REM * remPx} />
+        : paired
         ? <DayPair day={days[0]} news={data.news} columns={columns} seconds={seconds} onPageCount={reportToday} />
         : shown.map((i) => (
           <DayCard
@@ -197,6 +204,26 @@ function DayPair({ day, news, columns, seconds, onPageCount }) {
         onMeasure={measureSecond} continuation />
     </>
   )
+}
+
+// Today as one card over the whole height (pair in portrait). The decision still uses the count a card of
+// half the height would have (as when the days stand one above the other), else it would switch back and
+// forth: half a card has the room of this one less half the area and half the gap.
+function DayTall({ day, news, columns, seconds, onPageCount, areaHeight, gap }) {
+  const [measure, setMeasure] = useState(null)
+  const rows = day.rows
+  const current = measure && measure.rows === rows ? measure : null
+  const onMeasure = useCallback(({ heights, room }) => {
+    setMeasure((prev) => (prev && prev.rows === rows && prev.room === room && prev.heights.join() === heights.join()
+      ? prev : { rows, heights, room }))
+  }, [rows])
+  const halfCount = useMemo(() => {
+    if (!current) return null
+    const half = current.room - (areaHeight + gap) / 2
+    return paginateByHeight(current.heights, half > 0 ? half : current.room).length
+  }, [current, areaHeight, gap])
+  useEffect(() => { if (halfCount != null) onPageCount?.(halfCount) }, [onPageCount, halfCount])
+  return <DayCard day={day} news={news} columns={columns} seconds={seconds} onMeasure={onMeasure} />
 }
 
 function dayTitle(day) {
