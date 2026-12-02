@@ -30,9 +30,12 @@ vi.mock('../lib/pager', async (importOriginal) => {
 })
 
 // Cards have a size in the test (jsdom has no layout)
+// Landscape unless a test turns the box (portrait)
+const LANDSCAPE = { width: 2400, height: 1000, remPx: 16 }
+let box = LANDSCAPE
 vi.mock('../lib/fit', async (importOriginal) => ({
   ...(await importOriginal()),
-  useBoxSize: () => ({ width: 2400, height: 1000, remPx: 16 }),
+  useBoxSize: () => box,
 }))
 
 const { default: SubstitutionsView } = await import('./SubstitutionsView')
@@ -62,6 +65,7 @@ function render(element) {
 afterEach(() => {
   if (root) act(() => root.unmount())
   root = undefined
+  box = LANDSCAPE
 })
 
 const cards = (el) => [...el.querySelectorAll('section')]
@@ -133,6 +137,31 @@ describe('Vertretungsplan: ganze Breite für heute', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('Hochformat: heute als eine Karte ohne Lücke', () => {
+  const view = (expand, todayRows = 10) => ({
+    id: 2, kind: 'substitutions', layout: 'wide', page_seconds: 15,
+    data: data([day(TODAY, 'Heute', todayRows), day(TOMORROW, 'Morgen', 2)], expand),
+  })
+
+  it('viele Seiten: eine Karte über die ganze Höhe statt zwei untereinander, kein Morgen', () => {
+    box = { width: 1000, height: 2400, remPx: 16 }
+    const el = render(<SubstitutionsView view={view(2)} />)
+    expect(el.querySelector('[data-days]').getAttribute('data-days')).toBe('tall')
+    expect(cards(el)).toHaveLength(1)
+    expect(cards(el)[0].getAttribute('data-day-card')).toBe('day')
+    expect(el.textContent).toContain('19.10.')
+    expect(el.textContent).not.toContain('20.10.')
+    expect(counts(el)).toEqual(['Seite 1 / 5'])
+  })
+
+  it('wenige Seiten: heute und morgen untereinander wie bisher', () => {
+    box = { width: 1000, height: 2400, remPx: 16 }
+    const el = render(<SubstitutionsView view={view(2, 4)} />)
+    expect(el.querySelector('[data-days]').getAttribute('data-days')).toBe('stacked')
+    expect(el.textContent).toContain('20.10.')
   })
 })
 
