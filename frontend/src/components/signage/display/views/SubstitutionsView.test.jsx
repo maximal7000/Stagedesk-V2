@@ -138,6 +138,21 @@ describe('SubstitutionsView', () => {
     expect(template(['Info AG'])).toEqual([8, 6, 6, 12, 10, 16, 27])
   })
 
+  it('langer alter Wert bricht in seiner Spalte um, kurzer bleibt mit dem neuen zusammen', () => {
+    const LONG_OLD = '168 (Physik), 170 (Chemie), 4 (Turnhalle)'
+    const data = { days: [{
+      date: '2026-10-21', label: 'Heute', absent: [], affected: { classes: [], teachers: [] }, messages: [],
+      rows: [row({ room: '171', room_old: LONG_OLD }), row({ room: '015', room_old: '113' })],
+    }] }
+    const el = render(<SubstitutionsView view={view(data)} />)
+    const rooms = [...visible(el).querySelectorAll('[data-column="room"]')]
+    expect(rooms[0].querySelector('s').textContent).toBe(LONG_OLD)
+    expect(rooms[0].textContent).toBe(`${LONG_OLD} 171`)
+    // Nothing unbreakable holds the long old value
+    for (const span of rooms[0].querySelectorAll('.whitespace-nowrap')) expect(span.textContent).not.toContain('Chemie')
+    expect(rooms[1].querySelector('.whitespace-nowrap').textContent).toBe('113 015')
+  })
+
   it('zeigt Altwerte durchgestrichen und die Art nach kind_label', () => {
     const data = { days: [{
       date: '2026-10-21', label: 'Heute', absent: [], affected: { classes: [], teachers: [] }, messages: [],

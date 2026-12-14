@@ -148,6 +148,23 @@
             },
             {
               "classes": [
+                "10c"
+              ],
+              "group": "",
+              "periods": "1.–9.",
+              "subject": "",
+              "teacher": "ABD, GER, LEB, LOF, COR",
+              "teacher_old": "",
+              "room": "171",
+              "room_old": "(Physik), 170 (Chemie), 168 (Bio), 4 (Turnhalle)",
+              "kind": "substitution",
+              "kind_label": "Vertretung",
+              "note": "Jugend debattiert Schulwettbewerb",
+              "grade": "10",
+              "classes_label": "5a"
+            },
+            {
+              "classes": [
                 "5c"
               ],
               "group": "",

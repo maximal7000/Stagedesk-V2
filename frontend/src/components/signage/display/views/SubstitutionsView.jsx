@@ -18,11 +18,21 @@ function Breakable({ text }) {
 // Replaced values struck through, new ones after them. The old value stays together with the first word of
 // the new one ("~~113~~ 015"); the rest wraps inside the column, so a long text from WebUntis
 // ("Aula (Generalprobe Theater)", "R101/R102/R103") never runs into the next column. Only a short word is
-// kept unbroken: a long one could not wrap at all.
+// kept unbroken: a long one could not wrap at all. A long old value (WebUntis sometimes sends a whole list
+// of rooms) wraps like a new one and is not glued to anything.
 const GLUE_MAX = 8
 
 function Item({ old, text }) {
   const [word = '', ...more] = text.split(/\s+/)
+  if (old && old.length > GLUE_MAX) {
+    return (
+      <>
+        <s className="text-(--d-muted)"><Breakable text={old} /></s>{text ? ' ' : ''}
+        {word.length <= GLUE_MAX ? <span className="whitespace-nowrap">{word}</span> : <Breakable text={word} />}
+        {more.length > 0 && <> <Breakable text={more.join(' ')} /></>}
+      </>
+    )
+  }
   const strike = old ? <s className="text-(--d-muted)">{old}</s> : null
   const head = word.length <= GLUE_MAX
     ? <span className="whitespace-nowrap">{strike}{strike && word ? ' ' : ''}{word}</span>
@@ -61,7 +71,7 @@ const COLUMN_DEFS = {
     tone: (row) => KIND_TONE[row.kind] ?? '',
     cell: (row) => row.kind_label || KIND_FALLBACK[row.kind] || KIND_FALLBACK.other,
   },
-  note: { head: 'Hinweis', fr: 27, flag: 'note', cls: 'd-text text-[1.25rem] text-(--d-fg-soft)', cell: (row) => row.note },
+  note: { head: 'Hinweis', fr: 27, flag: 'note', cls: 'd-text hyphens-auto text-[1.25rem] text-(--d-fg-soft)', cell: (row) => row.note },
 }
 const ORDER = {
   class: ['class', 'periods', 'subject', 'teacher', 'room', 'kind', 'note'],
