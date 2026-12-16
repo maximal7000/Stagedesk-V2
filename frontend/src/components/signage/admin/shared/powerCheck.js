@@ -1,9 +1,10 @@
 import { POWER_METHOD_OPTIONS } from '../pages/screenData'
 
-export const PROBE_LABELS = { cec: 'CEC', sicp: 'Netzwerk (SICP)', ddc: 'DDC', hdmi: 'HDMI-Signal' }
-export const PROBE_TO_METHOD = { cec: 'cec', sicp: 'hybrid', ddc: 'ddc', hdmi: 'hdmi' }
+export const PROBE_LABELS = { cec: 'CEC', serial: 'Seriell (SICP)', sicp: 'Netzwerk (SICP)', ddc: 'DDC', hdmi: 'HDMI-Signal' }
+export const PROBE_TO_METHOD = { cec: 'cec', serial: 'serial', sicp: 'hybrid', ddc: 'ddc', hdmi: 'hdmi' }
 
-const FALLBACK_ORDER = ['cec', 'hybrid', 'ddc', 'hdmi']
+// Like the agent's recommendation: a display answering over its own serial cable reports its real state
+const FALLBACK_ORDER = ['serial', 'cec', 'hybrid', 'ddc', 'hdmi']
 
 export const methodLabel = (method) => POWER_METHOD_OPTIONS.find((o) => o.value === method)?.label ?? method
 

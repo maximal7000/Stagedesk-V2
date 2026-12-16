@@ -14,6 +14,7 @@ export const POWER_METHOD_OPTIONS = [
   { value: 'none', label: 'Keine Steuerung' },
   { value: 'cec', label: 'CEC' },
   { value: 'hybrid', label: 'Netzwerk (SICP)' },
+  { value: 'serial', label: 'Seriell (SICP)' },
   { value: 'ddc', label: 'DDC' },
   { value: 'hdmi', label: 'HDMI-Signal' },
 ]
@@ -24,12 +25,17 @@ export const POWER_CONFIG_DEFAULTS = {
   cec: { cec_device: '0' },
   hdmi: { output: 'HDMI-A-1' },
   hybrid: { display_ip: '', display_port: 5000, monitor_id: 0, cec_device: '0' },
+  // serial_port empty = the first adapter the Pi finds
+  serial: { serial_port: '', monitor_id: 1 },
   ddc: { vcp_on: '01', vcp_off: '04', no_verify: false },
 }
 const POWER_CONFIG_INTS = { display_port: [1, 65535], monitor_id: [0, 255] }
 const POWER_CONFIG_BOOLS = new Set(['no_verify'])
+const POWER_CONFIG_OPTIONAL = new Set(['serial_port'])
+const POWER_CONFIG_MAX_LENGTH = { serial_port: 255 }
 const POWER_CONFIG_LABELS = {
   cec_device: 'CEC-Gerät', output: 'HDMI-Ausgang', display_ip: 'SICP-IP', display_port: 'Port', monitor_id: 'Monitor-ID',
+  serial_port: 'Serieller Anschluss',
   vcp_on: 'DDC-Wert an', vcp_off: 'DDC-Wert aus', no_verify: 'Ohne Rückprüfung',
 }
 
@@ -169,11 +175,12 @@ export function deviceProblems(draft, original) {
         const n = Number(value)
         if (String(value).trim() === '' || !Number.isInteger(n) || n < lo || n > hi) problems.config[key] = `${label} ungültig (ganze Zahl von ${lo} bis ${hi}).`
       } else if (String(value).trim() === '') {
+        if (POWER_CONFIG_OPTIONAL.has(key)) continue
         problems.config[key] = key === 'display_ip'
           ? 'SICP-IP fehlt.'
           : `${label} fehlt.`
-      } else if (String(value).length > 64) {
-        problems.config[key] = `${label}: höchstens 64 Zeichen.`
+      } else if (String(value).length > (POWER_CONFIG_MAX_LENGTH[key] ?? 64)) {
+        problems.config[key] = `${label}: höchstens ${POWER_CONFIG_MAX_LENGTH[key] ?? 64} Zeichen.`
       }
     }
   }

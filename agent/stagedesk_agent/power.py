@@ -3,7 +3,9 @@ import glob
 import logging
 import os
 import re
+import select
 import socket
+import termios
 import threading
 import time
 from functools import reduce
@@ -19,6 +21,10 @@ CEC_QUERY_ATTEMPTS = 2
 CEC_QUERY_PAUSE = 1
 # A TV that stays silent this long shows as an error; shorter gaps keep the last known state.
 CEC_SILENCE_LIMIT = 120
+SERIAL_BY_ID = "/dev/serial/by-id"
+SERIAL_ATTEMPTS = 3
+SERIAL_TIMEOUT = 1.5
+SICP_ACK, SICP_NAK, SICP_NAV = 0x06, 0x15, 0x18
 
 
 class PowerError(Exception):
@@ -261,6 +267,112 @@ class HybridPower(PowerController):
         return "an"
 
 
+def sicp_serial_frame(monitor_id, data):
+    """SICP as older Philips displays (BDL3215E) speak it over RS232: size, monitor ID, data, XOR checksum;
+    no group byte (with one they answer NAK)."""
+    packet = [len(data) + 3, monitor_id] + list(data)
+    packet.append(reduce(lambda a, b: a ^ b, packet, 0))
+    return bytes(packet)
+
+
+def sicp_serial_reply(reply):
+    """The data bytes of the first complete, valid reply, or None."""
+    if len(reply) < 4 or reply[0] < 4 or len(reply) < reply[0]:
+        return None
+    packet = reply[:reply[0]]
+    if reduce(lambda a, b: a ^ b, packet[:-1], 0) != packet[-1]:
+        return None
+    return packet[2:-1]
+
+
+class SerialPort:
+    """Serial port at 9600 8N1, raw; termios only, so the agent needs no extra package (pyserial)."""
+
+    def __init__(self, path):
+        self.fd = os.open(path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+        try:
+            attrs = termios.tcgetattr(self.fd)
+            attrs[0] = attrs[1] = attrs[3] = 0
+            attrs[2] = termios.CS8 | termios.CREAD | termios.CLOCAL
+            attrs[4] = attrs[5] = termios.B9600
+            attrs[6][termios.VMIN] = 0
+            attrs[6][termios.VTIME] = 0
+            termios.tcsetattr(self.fd, termios.TCSANOW, attrs)
+        except Exception:
+            os.close(self.fd)
+            raise
+
+    def exchange(self, packet, timeout):
+        termios.tcflush(self.fd, termios.TCIOFLUSH)
+        os.write(self.fd, packet)
+        reply, end = b"", time.monotonic() + timeout
+        while time.monotonic() < end:
+            if select.select([self.fd], [], [], 0.05)[0]:
+                reply += os.read(self.fd, 64)
+                if reply and len(reply) >= reply[0] >= 4:
+                    break
+        return reply
+
+    def close(self):
+        os.close(self.fd)
+
+
+# Status and switching from the agent and the power check never talk over the same port at once
+_SERIAL_LOCK = threading.Lock()
+
+
+class SerialPower(PowerController):
+    """Philips SICP over RS232 (USB serial adapter). Switches on and off and reads the real state."""
+
+    def __init__(self, config, runner, open_port=SerialPort, by_id_dir=SERIAL_BY_ID, **kw):
+        super().__init__(config, runner, **kw)
+        self.open_port = open_port
+        self.by_id_dir = by_id_dir
+        self.monitor_id = int(_text(self.config.get("monitor_id"), "1"))
+
+    def port(self):
+        configured = _text(self.config.get("serial_port"), "")
+        if configured:
+            return configured
+        found = sorted(glob.glob(os.path.join(self.by_id_dir, "*")))
+        if not found:
+            raise PowerError("Kein serieller Adapter gefunden")
+        return found[0]
+
+    def ask(self, data, timeout=SERIAL_TIMEOUT):
+        """The data bytes of the reply, or None without a valid answer."""
+        path = self.port()
+        with _SERIAL_LOCK:
+            port = self.open_port(path)
+            try:
+                return sicp_serial_reply(port.exchange(sicp_serial_frame(self.monitor_id, data), timeout))
+            finally:
+                port.close()
+
+    def _set(self, on):
+        problem = f"Bildschirm antwortet nicht über RS232 ({self.port()})"
+        for attempt in range(SERIAL_ATTEMPTS):
+            data = self.ask([0x18, 0x02 if on else 0x01])
+            if data and data[-1] == SICP_ACK:
+                return "an" if on else "standby"
+            if data and data[-1] == SICP_NAK:
+                problem = "Bildschirm lehnt den Befehl ab (NAK)"
+            elif data and data[-1] == SICP_NAV:
+                problem = "Bildschirm kennt den Befehl nicht (NAV)"
+            if attempt < SERIAL_ATTEMPTS - 1:
+                self.sleep(1)
+        raise PowerError(problem)
+
+    def _status(self):
+        data = self.ask([0x19])
+        if data is None:
+            raise PowerError(f"Bildschirm antwortet nicht über RS232 ({self.port()})")
+        if len(data) >= 2 and data[0] == 0x19:
+            # 02 = on; the BDL3215E reports 03 after "off", other models 01
+            return "an" if data[1] == 0x02 else "standby"
+        raise PowerError(f"unerwartete Antwort {bytes(data).hex(' ')}")
+
+
 class DdcPower(PowerController):
     def __init__(self, config, runner, **kw):
         super().__init__(config, runner, **kw)
@@ -294,7 +406,8 @@ class NonePower(PowerController):
         return "keine Steuerung"
 
 
-METHODS = {"cec": CecPower, "hdmi": HdmiPower, "hybrid": HybridPower, "ddc": DdcPower, "none": NonePower}
+METHODS = {"cec": CecPower, "hdmi": HdmiPower, "hybrid": HybridPower, "serial": SerialPower, "ddc": DdcPower,
+           "none": NonePower}
 
 
 def make_power(method, config, runner, **options):
@@ -307,6 +420,8 @@ def make_power(method, config, runner, **options):
         accepted.add("watchdog_interval")
     if cls is HybridPower:
         accepted.add("connect")
+    if cls is SerialPower:
+        accepted.update({"open_port", "by_id_dir"})
     if cls in (CecPower, HybridPower):
         accepted.add("cec_session")
     return cls(config, runner, **{k: v for k, v in options.items() if k in accepted})

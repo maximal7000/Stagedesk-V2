@@ -864,3 +864,22 @@ class PowerMethodNoneMigrationTest(MigrationTestCase):
         apps = executor.loader.project_state([self.migrate_from]).apps
         rows = dict(apps.get_model('signage', 'Screen').objects.values_list('slug', 'power_method'))
         self.assertEqual(rows, {'a': 'ddc', 'b': 'cec'})
+
+
+class PowerMethodSerialMigrationTest(MigrationTestCase):
+    migrate_from = ('signage', '0056_substitutions_expand_pages')
+    migrate_to = ('signage', '0057_power_method_serial')
+
+    def setUpBeforeMigration(self, apps):
+        apps.get_model('signage', 'Screen').objects.create(name='A', slug='a', power_method='ddc',
+                                                           power_config={'vcp_on': '01'})
+
+    def test_0057_backward_maps_serial_to_none_and_keeps_others(self):
+        Screen = self.apps.get_model('signage', 'Screen')
+        Screen.objects.create(name='B', slug='b', power_method='serial', power_config={'serial_port': '', 'monitor_id': 1})
+        executor = MigrationExecutor(connection)
+        executor.loader.build_graph()
+        executor.migrate([self.migrate_from])
+        apps = executor.loader.project_state([self.migrate_from]).apps
+        rows = {s: (m, c) for s, m, c in apps.get_model('signage', 'Screen').objects.values_list('slug', 'power_method', 'power_config')}
+        self.assertEqual(rows, {'a': ('ddc', {'vcp_on': '01'}), 'b': ('none', {})})

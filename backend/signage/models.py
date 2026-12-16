@@ -403,10 +403,10 @@ class Screen(models.Model):
         help_text="Zeitpunkt der letzten CEC-Status-Meldung")
 
     POWER_METHOD_CHOICES = [('none', 'Keine Steuerung'), ('cec', 'CEC'), ('hdmi', 'HDMI-Signal'),
-                            ('hybrid', 'Netzwerk (SICP)'), ('ddc', 'DDC')]
+                            ('hybrid', 'Netzwerk (SICP)'), ('serial', 'Seriell (SICP)'), ('ddc', 'DDC')]
     power_method = models.CharField(max_length=10, choices=POWER_METHOD_CHOICES, default='none')
     power_config = models.JSONField(default=dict, blank=True,
-        help_text="CEC-Gerät, HDMI-Ausgang, SICP-IP/Port/Monitor-ID, DDC-VCP-Werte")
+        help_text="CEC-Gerät, HDMI-Ausgang, SICP-IP/Port/Monitor-ID, serieller Anschluss, DDC-VCP-Werte")
     auto_updates = models.BooleanField(default=True)
     update_window = models.JSONField(default=default_update_window, blank=True,
         help_text='{"weekday": 0-6 (0=Montag), "from": "HH:MM", "until": "HH:MM"}')

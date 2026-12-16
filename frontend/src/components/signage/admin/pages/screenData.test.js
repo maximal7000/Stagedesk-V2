@@ -152,6 +152,7 @@ describe('Geräte-Felder', () => {
       cec: { cec_device: '0' },
       hdmi: { output: 'HDMI-A-1' },
       hybrid: { display_ip: '', display_port: 5000, monitor_id: 0, cec_device: '0' },
+      serial: { serial_port: '', monitor_id: 1 },
       ddc: { vcp_on: '01', vcp_off: '04', no_verify: false },
     })
     expect(deviceDefaults({}).update_window).toEqual({ weekday: 6, from: '03:00', until: '05:00' })
@@ -201,6 +202,16 @@ describe('Geräte-Felder', () => {
     expect(deviceProblems(hybrid({ display_ip: '192.0.2.30', display_port: '70000' }), orig).config.display_port).toMatch(/1 bis 65535/)
     expect(deviceProblems(hybrid({ display_ip: '192.0.2.30', monitor_id: '300' }), orig).config.monitor_id).toMatch(/0 bis 255/)
     expect(deviceProblems({ ...orig, power_config: { cec_device: ' ' } }, orig).config.cec_device).toMatch(/CEC-Gerät/)
+  })
+
+  it('Seriell: Anschluss darf leer sein (erster Adapter) und ist ein langer Pfad unter /dev/serial/by-id', () => {
+    const serial = (cfg) => ({ ...orig, power_method: 'serial', power_config: { ...POWER_CONFIG_DEFAULTS.serial, ...cfg } })
+    expect(POWER_CONFIG_DEFAULTS.serial).toEqual({ serial_port: '', monitor_id: 1 })
+    expect(deviceProblems(serial({}), orig).config).toEqual({})
+    const port = '/dev/serial/by-id/usb-Keyspan__a_division_of_InnoSys_Inc._Keyspan_USA-19H-if00-port0'
+    expect(deviceProblems(serial({ serial_port: port }), orig).config).toEqual({})
+    expect(deviceProblems(serial({ serial_port: 'x'.repeat(256) }), orig).config.serial_port).toMatch(/255 Zeichen/)
+    expect(deviceProblems(serial({ monitor_id: '300' }), orig).config.monitor_id).toMatch(/0 bis 255/)
   })
 
   it('sectionPayload device nutzt das Original', () => {

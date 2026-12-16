@@ -233,11 +233,16 @@ POWER_CONFIG_KEYS = {
     'cec': {'cec_device'},
     'hdmi': {'output'},
     'hybrid': {'display_ip', 'display_port', 'monitor_id', 'cec_device'},
+    # serial_port empty = the first adapter under /dev/serial/by-id
+    'serial': {'serial_port', 'monitor_id'},
     'ddc': {'vcp_on', 'vcp_off', 'no_verify'},
 }
 POWER_CONFIG_INTS = {'display_port': (1, 65535), 'monitor_id': (0, 255)}
 POWER_CONFIG_BOOLS = {'no_verify'}
-POWER_METHOD_LABELS = {'none': 'Keine Steuerung', 'cec': 'CEC', 'hdmi': 'HDMI-Signal', 'hybrid': 'Netzwerk (SICP)', 'ddc': 'DDC'}
+# Strings: 64 characters, a serial port path under /dev/serial/by-id is longer
+POWER_CONFIG_MAX_LENGTH = {'serial_port': 255}
+POWER_METHOD_LABELS = {'none': 'Keine Steuerung', 'cec': 'CEC', 'hdmi': 'HDMI-Signal', 'hybrid': 'Netzwerk (SICP)',
+                       'serial': 'Seriell (SICP)', 'ddc': 'DDC'}
 _HHMM = re.compile(r'^([01]\d|2[0-3]):[0-5]\d$')
 
 
@@ -269,8 +274,8 @@ def validate_power_config(method, config):
         elif key in POWER_CONFIG_BOOLS:
             if not isinstance(value, bool):
                 raise HttpError(422, f"{key}: nur an oder aus.")
-        elif not isinstance(value, str) or len(value) > 64:
-            raise HttpError(422, f"{key}: höchstens 64 Zeichen.")
+        elif not isinstance(value, str) or len(value) > POWER_CONFIG_MAX_LENGTH.get(key, 64):
+            raise HttpError(422, f"{key}: höchstens {POWER_CONFIG_MAX_LENGTH.get(key, 64)} Zeichen.")
 
 
 def validate_power_test_params(params):
@@ -279,7 +284,7 @@ def validate_power_test_params(params):
         return None
     method, config = params.get('method'), params.get('config', {})
     seconds = params.get('seconds', 15)
-    if method not in ('cec', 'hdmi', 'hybrid', 'ddc') or not isinstance(config, dict):
+    if method not in ('cec', 'hdmi', 'hybrid', 'serial', 'ddc') or not isinstance(config, dict):
         return None
     if not _is_int(seconds) or not 5 <= seconds <= 60:
         return None

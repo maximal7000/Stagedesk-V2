@@ -1,8 +1,9 @@
 """Read-only check which power methods can work for this display. Never switches anything."""
+import os
 import re
 import socket
 
-from .power import CEC_CLIENT, KIOSK_USER, HybridPower, wayland_command
+from .power import CEC_CLIENT, KIOSK_USER, SERIAL_BY_ID, HybridPower, PowerError, SerialPort, SerialPower, wayland_command
 
 CEC_TIMEOUT = 20
 DDC_TIMEOUT = 15
@@ -63,6 +64,27 @@ def _sicp(config, connect):
     return _row("sicp", "ok", f"Display antwortet auf {sender.ip}:{sender.port}.")
 
 
+def _serial(config, open_port, root):
+    by_id = os.path.join(root, SERIAL_BY_ID.lstrip("/"))
+    sender = SerialPower(config, None, open_port=open_port, by_id_dir=by_id)
+    try:
+        path = sender.port()
+        state = sender.ask([0x19])
+    except PowerError:
+        return _row("serial", "skip", "Kein serieller Adapter angeschlossen.")
+    except OSError as exc:
+        return _row("serial", "fail", f"Adapter lässt sich nicht öffnen: {exc.strerror or exc}.")
+    name = os.path.basename(path)
+    if not state or state[0] != 0x19 or len(state) < 2:
+        return _row("serial", "fail", f"Adapter {name} da, aber der Bildschirm antwortet nicht. "
+                                      "Kabel an RS232 IN? Monitor-ID richtig?")
+    model = sender.ask([0xA2, 0x01])
+    label = "an" if state[1] == 0x02 else "standby"
+    text = bytes(model[1:]).decode("ascii", "replace").split(":")[-1].strip() if model and model[0] == 0xA2 else ""
+    shown = f": {text}," if text else ","
+    return _row("serial", "ok", f"Display antwortet über {name}{shown} Status lesbar: {label}.")
+
+
 def _ddc(runner):
     detect = runner.run(["ddcutil", "detect", "--brief"], timeout=DDC_TIMEOUT)
     problem = _tool_problem(detect, "ddcutil")
@@ -94,6 +116,9 @@ def _hdmi(runner, root):
 
 def recommend(methods):
     state = {row["method"]: row["state"] for row in methods}
+    # A display answering over its own cable reports its real state, more reliable than CEC
+    if state.get("serial") == "ok":
+        return "serial"
     if state.get("cec") == "ok":
         return "cec"
     if state.get("cec") in ("ok", "warn") and state.get("sicp") == "ok":
@@ -103,7 +128,7 @@ def recommend(methods):
     return "none"
 
 
-def probe(runner, config, connect=socket.create_connection, root="/"):
+def probe(runner, config, connect=socket.create_connection, root="/", open_port=SerialPort):
     config = config if isinstance(config, dict) else {}
-    methods = [_cec(runner), _sicp(config, connect), _ddc(runner), _hdmi(runner, root)]
+    methods = [_cec(runner), _serial(config, open_port, root), _sicp(config, connect), _ddc(runner), _hdmi(runner, root)]
     return {"methods": methods, "recommended": recommend(methods)}
