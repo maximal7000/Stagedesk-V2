@@ -56,6 +56,15 @@ describe('powerCheck', () => {
     expect(testOrder(withStates({ cec: 'fail', sicp: 'ok', ddc: 'ok', hdmi: 'warn' }, 'ddc'))).toEqual(['ddc', 'hdmi'])
   })
 
+  it('Seriell: eigene Zeile, ohne CEC testbar, in der Reihenfolge vor CEC', () => {
+    const p = withStates({ cec: 'ok', serial: 'ok', sicp: 'skip', ddc: 'fail', hdmi: 'warn' }, 'serial')
+    expect(p.methods.find((m) => m.probe === 'serial')).toMatchObject({ method: 'serial', testable: true })
+    expect(testOrder(p)).toEqual(['serial', 'cec', 'hdmi'])
+    expect(testOrder(withStates({ cec: 'fail', serial: 'ok' }, 'none'))).toEqual(['serial'])
+    expect(PROBE_LABELS.serial).toBe('Seriell (SICP)')
+    expect(methodLabel('serial')).toBe('Seriell (SICP)')
+  })
+
   it('leere Einträge in der Liste werden übersprungen', () => {
     const p = parseProbe({ status: 'ok', result: JSON.stringify({ methods: [null, { method: 'cec', state: 'ok' }, 3], recommended: 'cec' }) })
     expect(p.methods.map((m) => m.probe)).toEqual(['cec'])

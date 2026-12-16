@@ -584,6 +584,10 @@ class PowerMethodNoneTest(DeviceApiBase):
         r = self.cmd('power_test', params)
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual(DeviceCommand.objects.get(pk=r.json()['id']).params, params)
+        serial = {'method': 'serial', 'config': {'serial_port': '', 'monitor_id': 1}, 'seconds': 20}
+        r = self.cmd('power_test', serial)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(DeviceCommand.objects.get(pk=r.json()['id']).params, serial)
 
     def test_power_test_seconds_optional(self):
         self.grant('signage.devices', 'signage.power')
@@ -767,6 +771,19 @@ class ScreenDeviceFieldsApiTest(DeviceApiBase):
         self.assertEqual(self.put(url, {'power_config': {'display_ip': ['x']}}).status_code, 422)
         self.assertEqual(self.put(url, {'power_method': 'cec'}).status_code, 422)
 
+    def test_serial_power_config(self):
+        self.grant('signage.devices')
+        url = f'/screens/{self.screen.id}'
+        config = {'serial_port': '', 'monitor_id': 1}
+        self.assertEqual(self.put(url, {'power_method': 'serial', 'power_config': config}).status_code, 200)
+        self.screen.refresh_from_db()
+        self.assertEqual((self.screen.power_method, self.screen.power_config), ('serial', config))
+        port = '/dev/serial/by-id/usb-Keyspan__a_division_of_InnoSys_Inc._Keyspan_USA-19H-if00-port0'
+        self.assertEqual(self.put(url, {'power_config': {'serial_port': port, 'monitor_id': 1}}).status_code, 200)
+        self.assertEqual(self.put(url, {'power_config': {'serial_port': '', 'monitor_id': 256}}).status_code, 422)
+        r = self.put(url, {'power_config': {'display_ip': '10.0.0.2'}})
+        self.assertEqual(r.json()['detail'], "Seriell (SICP): unbekanntes Feld „display_ip“.")
+
     def test_ddc_no_verify_must_be_boolean(self):
         self.grant('signage.devices')
         url = f'/screens/{self.screen.id}'
@@ -782,7 +799,8 @@ class ScreenDeviceFieldsApiTest(DeviceApiBase):
 
     def test_power_method_labels_match_the_admin(self):
         from .validation import POWER_METHOD_LABELS
-        expected = {'none': 'Keine Steuerung', 'cec': 'CEC', 'hybrid': 'Netzwerk (SICP)', 'ddc': 'DDC', 'hdmi': 'HDMI-Signal'}
+        expected = {'none': 'Keine Steuerung', 'cec': 'CEC', 'hybrid': 'Netzwerk (SICP)', 'serial': 'Seriell (SICP)',
+                    'ddc': 'DDC', 'hdmi': 'HDMI-Signal'}
         self.assertEqual(POWER_METHOD_LABELS, expected)
         self.assertEqual(dict(Screen.POWER_METHOD_CHOICES), expected)
 

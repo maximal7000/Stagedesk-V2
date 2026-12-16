@@ -74,7 +74,7 @@ class ExecuteTests(Base):
         self.assertTrue(ok)
         data = json.loads(text)
         self.assertIn("checked_at", data)
-        self.assertEqual([row["method"] for row in data["methods"]], ["cec", "sicp", "ddc", "hdmi"])
+        self.assertEqual([row["method"] for row in data["methods"]], ["cec", "serial", "sicp", "ddc", "hdmi"])
         self.assertLess(len(text), 2000)
 
     def test_unknown_command_fails(self):

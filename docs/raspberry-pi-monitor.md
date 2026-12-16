@@ -99,6 +99,13 @@ curl -fsSL https://<server>/api/signage/agent/install.sh | sudo STAGEDESK_SERVER
   Anmeldung; Videos dürfen ohne Klick starten) und startet den Kiosk einmal
   neu, wenn sich die Datei geändert hat. Liste: `BROWSER_POLICY` in
   `agent/stagedesk_agent/kiosk.py`.
+- **Philips über RS232** (ab Agent 1.9.0, Power-Methode „Seriell (SICP)“):
+  USB-Seriell-Adapter an den Pi, Kabel an **RS232 IN** des Bildschirms (OUT
+  reicht nur an einen weiteren Bildschirm weiter). `ls -l /dev/serial/by-id/`
+  zeigt den Adapter. Im Bildschirm-Detail die Power-Prüfung starten; die Zeile
+  „Seriell (SICP)“ nennt Modell und Zustand. Anschluss leer lassen (erster
+  Adapter), Monitor-ID wie im Menü des Bildschirms (meist 1). Getestet mit
+  Philips BDL3215E und Keyspan USA-19H (Tripp Lite).
 - **Ohne Netz:** Der Agent verbindet sich mit Backoff neu, der Kiosk zeigt die
   letzte Anzeige. Ohne Token und ohne Server steht auf dem Bildschirm "Keine
   Verbindung zum Server. Netzwerk prüfen."
@@ -113,6 +120,7 @@ curl -fsSL https://<server>/api/signage/agent/install.sh | sudo STAGEDESK_SERVER
 | Kein Kopplungscode auf dem Bildschirm | `systemctl status stagedesk-agent stagedesk-kiosk`, `journalctl -u stagedesk-agent -n 50`, Netz prüfen |
 | Code abgelaufen | Der Agent zeigt von selbst einen neuen Code. Den neuen Code im Admin eingeben |
 | Update schlug fehl | Protokoll im Admin lesen, dann `journalctl -u stagedesk-agent` |
+| „Seriell (SICP)“: Bildschirm antwortet nicht | Kabel an RS232 IN? Monitor-ID im Menü prüfen; antwortet er mit NAK, spricht er eine andere SICP-Form |
 | Selbst-Update kaputt | Nach 2 Minuten stellt `stagedesk-agent-rollback.timer` die alte Version her: `journalctl -u stagedesk-agent-rollback` |
 
 ---

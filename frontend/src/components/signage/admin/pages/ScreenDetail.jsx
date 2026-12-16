@@ -86,6 +86,7 @@ const METHOD_HELP = {
   cec: 'Schaltet den Bildschirm über CEC.',
   hdmi: 'Schaltet den HDMI-Ausgang des Pi ab, der Bildschirm geht von selbst in Standby.',
   hybrid: 'Aus über das Netzwerk (SICP), an über CEC.',
+  serial: 'Schaltet Philips-Bildschirme über ein RS232-Kabel am USB-Seriell-Adapter des Pi und liest den echten Zustand.',
   ddc: 'Schaltet den Bildschirm über DDC/CI am HDMI-Kabel.',
 }
 const CONFIG_FIELDS = {
@@ -97,6 +98,13 @@ const CONFIG_FIELDS = {
     { key: 'display_port', label: 'Port', inputMode: 'numeric' },
     { key: 'monitor_id', label: 'Monitor-ID', inputMode: 'numeric' },
     { key: 'cec_device', label: 'CEC-Gerät', help: 'Damit wird der Bildschirm eingeschaltet.' },
+  ],
+  serial: [
+    {
+      key: 'serial_port', label: 'Serieller Anschluss', placeholder: '/dev/serial/by-id/…',
+      help: 'Leer lassen: der erste Adapter am Pi. Nur bei mehreren Adaptern den Pfad eintragen.',
+    },
+    { key: 'monitor_id', label: 'Monitor-ID', inputMode: 'numeric', help: 'Steht im Menü des Bildschirms, meist 1.' },
   ],
   ddc: [
     { key: 'vcp_on', label: 'DDC-Wert an', help: 'Hexwert für „an“, Standard 01.' },

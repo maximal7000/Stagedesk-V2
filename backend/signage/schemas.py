@@ -374,7 +374,7 @@ class ScreenUpdateSchema(Schema):
     orientation: Optional[str] = None
     off_during_holidays: Optional[bool] = None
     off_until: Optional[datetime] = None
-    power_method: Optional[Literal['none', 'cec', 'hdmi', 'hybrid', 'ddc']] = None
+    power_method: Optional[Literal['none', 'cec', 'hdmi', 'hybrid', 'serial', 'ddc']] = None
     power_config: Optional[dict] = None
     auto_updates: Optional[bool] = None
     update_window: Optional[dict] = None
