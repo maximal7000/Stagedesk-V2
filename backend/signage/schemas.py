@@ -22,6 +22,7 @@ class MediaFileSchema(Schema):
     error: str = ''
     first_page_url: str = ''
     orientation: str = ''
+    animated: bool = False
 
     @staticmethod
     def resolve_file_url(obj):

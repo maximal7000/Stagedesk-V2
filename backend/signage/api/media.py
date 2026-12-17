@@ -1,3 +1,5 @@
+import os
+
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -24,17 +26,28 @@ def list_files(request, kind: str = None):
 
 
 @router.post("/files", auth=keycloak_auth)
-def upload_file(request, file: UploadedFile = File(...), name: str = Form(""), kind: str = Form("image")):
+def upload_file(request, file: UploadedFile = File(...), name: str = Form(""), kind: str = Form("image"),
+                poster: UploadedFile = File(None)):
+    """poster: first frame of a video as an image, made by the admin in the browser."""
     _require_perm(request, 'signage.media')
     if file.size > media.MAX_BYTES:
         raise HttpError(422, "Datei zu groß: höchstens 50 MB.")
+    if kind == 'video' and os.path.splitext(file.name or '')[1].lower() not in media.VIDEO_TYPES:
+        raise HttpError(422, "Video: nur MP4 oder WebM.")
+    if poster is not None and poster.size > media.MAX_POSTER_BYTES:
+        raise HttpError(422, "Vorschaubild zu groß.")
     obj = MediaFile.objects.create(
         name=name or file.name,
         file=file,
         kind=kind,
         status='processing',
     )
-    transaction.on_commit(lambda: media.render_async(obj.id))
+    if kind == 'video' and poster is not None:
+        # Only a small image to store: done before the answer, so the list shows it at once
+        poster_bytes = poster.read()
+        transaction.on_commit(lambda: media.render_file(obj, poster=poster_bytes))
+    else:
+        transaction.on_commit(lambda: media.render_async(obj.id))
     return {
         'id': obj.id, 'name': obj.name, 'kind': obj.kind,
         'file_url': obj.file.url, 'sort_order': obj.sort_order,
@@ -55,7 +68,7 @@ def get_file(request, id: int):
         'id': obj.id, 'name': obj.name, 'kind': obj.kind,
         'file_url': obj.file.url if obj.file else '', 'sort_order': obj.sort_order,
         'created_at': obj.created_at,
-        'status': obj.status, 'page_count': obj.page_count, 'error': obj.error,
+        'status': obj.status, 'page_count': obj.page_count, 'error': obj.error, 'animated': obj.animated,
         'pages': [
             {'index': p.index, 'url': p.image.url, 'width': p.width,
              'height': p.height, 'orientation': p.orientation}

@@ -321,6 +321,12 @@ Migrationen `signage` 0047 (`0047_departures_layout`) und 0048 (`0048_disruption
 
 ---
 
+## Medien: Videos und animierte Bilder
+
+Migration `signage` 0058 (`MediaFile.animated`, Art `video`). Videos (MP4/WebM, höchstens 50 MB) brauchen auf dem Server nichts Zusätzliches: das Vorschaubild kommt aus dem Browser. Nur wer Videos über die API ohne `poster` hochlädt, braucht `ffmpeg` (`apt install ffmpeg`). Für den Pi am besten MP4 (H.264) bis 1080p, das dekodiert er in Hardware. Schon hochgeladene GIFs bleiben Standbilder, bis sie neu hochgeladen werden.
+
+Rückweg: `python manage.py migrate signage 0057`, dann den alten Stand deployen. Videos zeigen danach nur ihr Vorschaubild, animierte Bilder ihr erstes Bild.
+
 ## V1-Backup
 
 `/srv/t-ag/` wurde in `/srv/t-ag-backup/` verschoben. Wird nicht mehr von einem Service angefasst.

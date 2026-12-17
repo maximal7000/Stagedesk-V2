@@ -158,7 +158,7 @@ class UploadTest(MediaTestBase):
         upload = SimpleUploadedFile('big.pdf', b'x' * 20)
         with mock.patch.object(api_media, '_require_perm'), mock.patch.object(media, 'MAX_BYTES', 10):
             with self.assertRaises(HttpError) as ctx:
-                api_media.upload_file(self._request(), upload, 'Gross', 'pdf')
+                api_media.upload_file(self._request(), upload, 'Gross', 'pdf', None)
         self.assertEqual(ctx.exception.status_code, 422)
         self.assertEqual(str(ctx.exception), 'Datei zu groß: höchstens 50 MB.')
         self.assertEqual(MediaFile.objects.count(), 0)
@@ -168,7 +168,7 @@ class UploadTest(MediaTestBase):
         with mock.patch.object(api_media, '_require_perm'), \
                 mock.patch.object(media, 'render_async') as started:
             with self.captureOnCommitCallbacks(execute=False) as callbacks:
-                result = api_media.upload_file(self._request(), upload, 'A', 'pdf')
+                result = api_media.upload_file(self._request(), upload, 'A', 'pdf', None)
             started.assert_not_called()
             self.assertEqual(len(callbacks), 1)
             callbacks[0]()
@@ -272,3 +272,98 @@ class RenameTest(MediaTestBase):
         self.assertEqual(self.file.name, 't')
         MediaFile.objects.filter(pk=self.file.pk).update(deleted_at=timezone.now())
         self.assertEqual(self.put({'name': 'Neu'}).status_code, 404)
+
+
+def make_png(size=(320, 180), color='red'):
+    buf = io.BytesIO()
+    Image.new('RGB', size, color).save(buf, format='PNG')
+    return buf.getvalue()
+
+
+def make_animated_gif():
+    frames = [Image.new('RGB', (40, 60), c) for c in ('red', 'green', 'blue')]
+    buf = io.BytesIO()
+    frames[0].save(buf, format='GIF', save_all=True, append_images=frames[1:], duration=100, loop=0)
+    return buf.getvalue()
+
+
+class MotionMediaTest(MediaTestBase):
+    def _request(self):
+        return mock.Mock(auth={'sub': 'x'})
+
+    def test_animated_gif_marked_and_plays_file(self):
+        f = self.make('image', make_animated_gif(), 'gif')
+        media.render_file(f)
+        f.refresh_from_db()
+        self.assertEqual((f.status, f.animated, f.moves), ('ready', True, True))
+        page = f.pages.get()
+        self.assertEqual((page.width, page.height, page.orientation), (40, 60, 'portrait'))
+
+    def test_still_image_not_animated(self):
+        f = self.make('image', make_png(), 'png')
+        media.render_file(f)
+        f.refresh_from_db()
+        self.assertEqual((f.animated, f.moves), (False, False))
+
+    def test_video_poster_from_browser(self):
+        f = self.make('video', b'not decoded on the server', 'mp4')
+        media.render_file(f, poster=make_png((1920, 1080)))
+        f.refresh_from_db()
+        self.assertEqual((f.status, f.page_count, f.moves), ('ready', 1, True))
+        page = f.pages.get()
+        self.assertEqual((page.width, page.height, page.orientation), (1920, 1080, 'landscape'))
+
+    def test_video_without_poster_and_ffmpeg_fails_with_reason(self):
+        f = self.make('video', b'x', 'mp4')
+        with mock.patch.object(media.shutil, 'which', return_value=None), \
+                self.assertLogs('signage.media', 'WARNING'):
+            media.render_file(f)
+        f.refresh_from_db()
+        self.assertEqual(f.status, 'failed')
+        self.assertIn('Vorschaubild fehlt', f.error)
+
+    @mock.patch.object(media.shutil, 'which', return_value='/usr/bin/ffmpeg')
+    def test_video_poster_from_ffmpeg(self, _which):
+        f = self.make('video', b'x', 'webm')
+        result = mock.Mock(stdout=make_png((720, 1280)))
+        with mock.patch.object(media.subprocess, 'run', return_value=result) as run:
+            media.render_file(f)
+        self.assertIn(f.file.path, run.call_args.args[0])
+        f.refresh_from_db()
+        self.assertEqual((f.status, f.pages.get().orientation), ('ready', 'portrait'))
+
+    def test_upload_video_with_poster_renders_after_commit(self):
+        upload = SimpleUploadedFile('santa.mp4', b'video')
+        poster = SimpleUploadedFile('poster.png', make_png((1280, 720)))
+        with mock.patch.object(api_media, '_require_perm'), \
+                mock.patch.object(media, 'render_async') as started, \
+                mock.patch.object(media.push, 'notify_changed_on_commit'):
+            with self.captureOnCommitCallbacks(execute=True):
+                result = api_media.upload_file(self._request(), upload, 'Santa', 'video', poster)
+        started.assert_not_called()
+        f = MediaFile.objects.get(id=result['id'])
+        self.assertEqual((f.kind, f.status, f.page_count), ('video', 'ready', 1))
+        self.assertTrue(f.file.name.startswith('monitor/video/'))
+
+    def test_upload_video_wrong_type_rejected(self):
+        upload = SimpleUploadedFile('clip.mov', b'video')
+        with mock.patch.object(api_media, '_require_perm'):
+            with self.assertRaises(HttpError) as ctx:
+                api_media.upload_file(self._request(), upload, 'Clip', 'video', None)
+        self.assertEqual((ctx.exception.status_code, str(ctx.exception)), (422, 'Video: nur MP4 oder WebM.'))
+        self.assertEqual(MediaFile.objects.count(), 0)
+
+    def test_display_data_carries_motion(self):
+        from .display import _media_data
+        video = self.make('video', b'x', 'mp4')
+        media.render_file(video, poster=make_png())
+        gif = self.make('image', make_animated_gif(), 'gif')
+        media.render_file(gif)
+        still = self.make('image', make_png(), 'png')
+        media.render_file(still)
+        view = DisplayView.objects.create(name='M', slug='m', media_items=[video.id, gif.id, still.id])
+        pages = _media_data(view)['pages']
+        video.refresh_from_db()
+        gif.refresh_from_db()
+        self.assertEqual([(p.get('motion'), p.get('motion_type')) for p in pages],
+                         [(video.file.url, 'video'), (gif.file.url, 'image'), (None, None)])

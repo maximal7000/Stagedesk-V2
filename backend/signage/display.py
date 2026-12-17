@@ -416,6 +416,13 @@ def _pdf_page_numbers(view, count, per_screen):
     return parse_page_selection(view.pdf_pages, count) or list(range(1, count + 1))
 
 
+def _motion(media_file):
+    """Videos and animated images: the screen plays the file, the page image is the poster."""
+    if not media_file.moves or not media_file.file:
+        return {}
+    return {'motion': media_file.file.url, 'motion_type': 'video' if media_file.kind == 'video' else 'image'}
+
+
 def _media_data(view):
     per_screen = max(1, min(3, view.pdf_per_screen or 1))
     ids = [i for i in (view.media_items or []) if isinstance(i, int) and not isinstance(i, bool)]
@@ -434,8 +441,9 @@ def _media_data(view):
         if media_file.kind == 'pdf':
             numbers = _pdf_page_numbers(view, len(file_pages), per_screen)
             file_pages = [file_pages[n - 1] for n in numbers]
+        motion = _motion(media_file)
         pages += [{'url': p.image.url, 'width': p.width, 'height': p.height,
-                   'orientation': p.orientation} for p in file_pages]
+                   'orientation': p.orientation, **motion} for p in file_pages]
     return {'seconds': view.media_seconds, 'per_screen': per_screen, 'pages': pages}
 
 
