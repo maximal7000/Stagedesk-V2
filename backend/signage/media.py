@@ -1,5 +1,7 @@
 import io
 import logging
+import shutil
+import subprocess
 import threading
 import uuid
 
@@ -16,6 +18,9 @@ MAX_PAGES = 50
 MAX_BYTES = 50 * 1024 * 1024
 LONG_EDGE = 3840
 WEBP_QUALITY = 90
+VIDEO_TYPES = {'.mp4': 'video/mp4', '.webm': 'video/webm'}
+FFMPEG_TIMEOUT = 60
+MAX_POSTER_BYTES = 10 * 1024 * 1024
 
 
 def _orientation(width, height):
@@ -60,15 +65,51 @@ def _iter_pdf(media_file):
         pdf.close()
 
 
-def _iter_image(media_file):
+def _fit(img):
+    from PIL import Image
+
+    if max(img.size) > LONG_EDGE:
+        img.thumbnail((LONG_EDGE, LONG_EDGE), Image.LANCZOS)
+    return img
+
+
+def _iter_image(media_file, state):
     from PIL import Image, ImageOps
 
     with Image.open(media_file.file.path) as src:
+        # GIF/WebP with several frames: the screen shows the file itself, the page is the poster
+        state['animated'] = bool(getattr(src, 'is_animated', False))
         img = ImageOps.exif_transpose(src)
         img.load()
-    if max(img.size) > LONG_EDGE:
-        img.thumbnail((LONG_EDGE, LONG_EDGE), Image.LANCZOS)
-    yield img
+    yield _fit(img)
+
+
+def _poster_from_bytes(data):
+    from PIL import Image
+
+    with Image.open(io.BytesIO(data)) as src:
+        img = src.copy()
+    return _fit(img)
+
+
+def _poster_from_ffmpeg(path):
+    """First frame of a video; only when the browser sent no poster (upload over the API)."""
+    ffmpeg = shutil.which('ffmpeg')
+    if not ffmpeg:
+        raise ValueError('Vorschaubild fehlt (im Admin hochladen oder ffmpeg auf dem Server installieren).')
+    try:
+        out = subprocess.run(
+            [ffmpeg, '-v', 'error', '-i', path, '-frames:v', '1', '-f', 'image2pipe', '-c:v', 'png', '-'],
+            capture_output=True, timeout=FFMPEG_TIMEOUT, check=True).stdout
+    except (subprocess.SubprocessError, OSError):
+        raise ValueError('Video nicht lesbar.')
+    if not out:
+        raise ValueError('Video nicht lesbar.')
+    return _poster_from_bytes(out)
+
+
+def _iter_video(media_file, poster):
+    yield _poster_from_bytes(poster) if poster else _poster_from_ffmpeg(media_file.file.path)
 
 
 def _delete_stored(names):
@@ -79,13 +120,19 @@ def _delete_stored(names):
             logger.warning('Seitenbild %s konnte nicht gelöscht werden', name)
 
 
-def render_file(media_file):
-    """Old pages are deleted from storage only after a successful swap (transaction) and after the
+def render_file(media_file, poster=None):
+    """poster: first frame of a video as image bytes (the admin sends it). Old pages are deleted from storage only after a successful swap (transaction) and after the
     commit; on an error they stay unchanged."""
     media_file = MediaFile.objects.get(pk=media_file.pk)
     staged = []
+    state = {'animated': False}
     try:
-        source = _iter_pdf(media_file) if media_file.kind == 'pdf' else _iter_image(media_file)
+        if media_file.kind == 'pdf':
+            source = _iter_pdf(media_file)
+        elif media_file.kind == 'video':
+            source = _iter_video(media_file, poster)
+        else:
+            source = _iter_image(media_file, state)
         for index, image in enumerate(source):
             try:
                 staged.append(_store_page(media_file, index, image))
@@ -97,7 +144,7 @@ def render_file(media_file):
             MediaPage.objects.bulk_create([
                 MediaPage(file=media_file, index=i, **data) for i, data in enumerate(staged)])
             MediaFile.objects.filter(pk=media_file.pk).update(
-                status='ready', page_count=len(staged), error='')
+                status='ready', page_count=len(staged), error='', animated=state['animated'])
             transaction.on_commit(lambda: _delete_stored(old_names))
             push.notify_changed_on_commit()
     except Exception as exc:  # broken files must not get stuck in 'processing'

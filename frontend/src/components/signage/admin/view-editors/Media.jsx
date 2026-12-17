@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react'
-import { FileImage, FileText, Plus, Trash2 } from 'lucide-react'
+import { FileImage, FileText, FileVideo, Plus, Trash2 } from 'lucide-react'
 import { Button } from '../../../ui'
 import { Field, Section, Segmented, fieldClass } from '../shared/form'
 import DragHandle from '../shared/DragHandle'
@@ -8,7 +8,9 @@ import { errorText } from '../shared/errorText'
 import { getFiles } from '../shared/api'
 import { moveItem } from '../pages/viewData'
 
-const MEDIA_KINDS = new Set(['pdf', 'image'])
+const MEDIA_KINDS = new Set(['pdf', 'image', 'video'])
+const KIND_ICON = { pdf: FileText, video: FileVideo }
+const KIND_LABEL = { pdf: 'PDF', image: 'Bild', video: 'Video' }
 const PER_SCREEN_OPTIONS = [1, 2, 3].map((n) => ({ value: n, label: String(n) }))
 const PDF_MODE_OPTIONS = [
   { value: 'cycle', label: 'Alle Seiten' },
@@ -28,14 +30,14 @@ function FilesList({ items, files, onChange }) {
     <ul className="divide-y divide-line-subtle" data-media-items>
       {items.map((id, i) => {
         const file = byId[id]
-        const Icon = file?.kind === 'pdf' ? FileText : FileImage
+        const Icon = KIND_ICON[file?.kind] ?? FileImage
         const name = file?.name ?? 'Datei nicht mehr vorhanden'
         return (
           <li key={id} {...drag.rowProps(i)} className={`flex items-center gap-2 py-2 ${dragRowClass}`}>
             <DragHandle label={`${name} verschieben`} onKeyDown={drag.handleKeyDown(i)} />
             <Icon className="w-4 h-4 text-fg-subtle shrink-0" aria-hidden="true" />
             <span className={`flex-1 min-w-0 truncate text-sm ${file ? 'text-fg' : 'text-fg-subtle'}`}>{name}</span>
-            <span className="text-xs text-fg-subtle">{file?.kind === 'pdf' ? 'PDF' : file ? 'Bild' : ''}</span>
+            <span className="text-xs text-fg-subtle">{file ? (KIND_LABEL[file.kind] ?? 'Bild') : ''}</span>
             <button type="button" onClick={() => onChange(items.filter((_, j) => j !== i))} aria-label={`${name} entfernen`} title={`${name} entfernen`}
               className="p-1.5 rounded-md text-fg-subtle hover:text-bad hover:bg-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
               <Trash2 className="w-4 h-4" />
@@ -90,7 +92,7 @@ export default function MediaEditor({ draft, set }) {
       </Section>
       <Section title="Darstellung" data-editor-section="media-display">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Sekunden pro Seite" htmlFor={ids.seconds} help="So lange steht jede Seite oder jedes Bild.">
+          <Field label="Sekunden pro Seite" htmlFor={ids.seconds} help="So lange steht jede Seite oder jedes Bild; ein Video läuft so lange in Schleife.">
             <input id={ids.seconds} type="number" min="3" max="600" value={draft.media_seconds ?? 10}
               onChange={(e) => set('media_seconds', e.target.value === '' ? '' : Number(e.target.value))} className={`${fieldClass} tabular-nums`} />
           </Field>

@@ -9,7 +9,7 @@ from .screen_schedule import active_row
 
 # Upload folders stay the old ones (stored paths must not change),
 # even though the stored kind values are English now.
-_UPLOAD_DIRS = {'image': 'bild', 'background': 'hintergrund'}
+_UPLOAD_DIRS = {'image': 'bild', 'background': 'hintergrund'}  # video: monitor/video/
 
 
 def monitor_upload_path(instance, filename):
@@ -22,6 +22,7 @@ class MediaFile(models.Model):
         ('image', 'Slideshow-Bild'),
         ('pdf', 'PDF-Datei'),
         ('background', 'Hintergrundbild'),
+        ('video', 'Video'),
     ]
 
     name = models.CharField(max_length=200)
@@ -39,6 +40,12 @@ class MediaFile(models.Model):
     status = models.CharField(max_length=12, choices=STATUS_CHOICES, default='ready')
     page_count = models.IntegerField(default=0)
     error = models.TextField(blank=True, default='')
+    animated = models.BooleanField(default=False, help_text="Bild mit Animation (GIF/WebP): die Anzeige zeigt die Datei selbst")
+
+    @property
+    def moves(self):
+        """Videos and animated images play the uploaded file; the page image is only the poster."""
+        return self.kind == 'video' or self.animated
 
     class Meta:
         # Fixed kind order as before the rename (bild, hintergrund, logo, pdf)

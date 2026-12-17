@@ -66,14 +66,15 @@ export default function MediaView({ view, orientation = 'landscape', frame = {} 
     <div data-display-state="view" data-view-kind="media" className="absolute inset-0">
       {shown.map((i) => (
         <Slide key={i} pages={slides[i]} layout={view.layout} orientation={orientation} frame={frame} fadeIn={i === index && previous != null}
-          clockBelow={Number(data.per_screen) > 1} />
+          clockBelow={Number(data.per_screen) > 1 || orientation === 'portrait'} />
       ))}
     </div>
   )
 }
 
-// clockBelow: with several pages side by side the clock sits in a box at the bottom right, as in the other
-// views, so the pages get the whole width; a single page keeps the clock beside it.
+// clockBelow: with several pages side by side, or on a portrait screen (a clock beside a landscape page
+// left it a third of the width), the clock sits at the bottom right, as in the other views, so the pages
+// get the whole width; a single page in landscape keeps the clock beside it.
 function Slide({ pages, layout, orientation, frame, fadeIn, clockBelow }) {
   const borderless = pages.every((p) => p.orientation === orientation)
   const fade = fadeIn ? 'd-fade-in' : ''
@@ -156,17 +157,20 @@ function Page({ page, framed = false }) {
   const { width, height } = useBoxSize(ref)
   const ratio = page.width > 0 && page.height > 0 ? page.width / page.height : null
   const fitted = ratio && width > 0 && height > 0 ? Math.min(width, height * ratio) : null
+  const size = {
+    width: page.width || undefined,
+    height: page.height || undefined,
+    style: fitted ? { width: fitted, height: fitted / ratio } : undefined,
+    className: `${fitted ? 'max-w-none' : 'h-auto max-h-full w-auto max-w-full'} object-contain ${framed ? 'd-page-edge' : ''}`,
+  }
   return (
     <div ref={ref} className="flex h-full min-w-0 flex-1 items-center justify-center">
-      <img
-        src={page.url}
-        alt=""
-        width={page.width || undefined}
-        height={page.height || undefined}
-        draggable="false"
-        style={fitted ? { width: fitted, height: fitted / ratio } : undefined}
-        className={`${fitted ? 'max-w-none' : 'h-auto max-h-full w-auto max-w-full'} object-contain ${framed ? 'd-page-edge' : ''}`}
-      />
+      {page.motion_type === 'video' ? (
+        // Silent loop; the poster (first frame) shows until the video runs
+        <video src={page.motion} poster={page.url} autoPlay muted loop playsInline preload="auto" data-media-video {...size} />
+      ) : (
+        <img src={page.motion_type === 'image' ? page.motion : page.url} alt="" draggable="false" {...size} />
+      )}
     </div>
   )
 }

@@ -40,11 +40,12 @@ export const undoPowerOffToday = (ids) => del('/screens/power-off-today', { scre
 
 export const getFiles = (kind) => get('/files', kind ? { kind } : undefined)
 export const getFile = (id) => get(`/files/${id}`)
-export function uploadFile(file, { name = '', kind = 'image' } = {}) {
+export function uploadFile(file, { name = '', kind = 'image', poster = null } = {}) {
   const form = new FormData()
   form.append('file', file)
   form.append('name', name)
   form.append('kind', kind)
+  if (poster) form.append('poster', poster, 'poster.png')
   return post('/files', form)
 }
 export const deleteFile = (id) => del(`/files/${id}`)

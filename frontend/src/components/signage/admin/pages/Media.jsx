@@ -10,7 +10,7 @@ import UndoToast from '../shared/UndoToast'
 import { useMediaFiles } from '../shared/useMediaFiles'
 import { errorText } from '../shared/errorText'
 import { fieldClass } from '../shared/form'
-import { fileMeta, mediaStatus, uploadKind, uploadProblem } from './mediaData'
+import { fileMeta, mediaStatus, uploadKind, uploadProblem, videoPoster } from './mediaData'
 import * as api from '../shared/api'
 
 // Running uploads carry their own number: two files with the same name stay apart
@@ -123,6 +123,17 @@ function DetailPanel({ file, detail, error, canOpenViews, canEdit, onClose, onDe
             <p className="text-sm text-fg-subtle">In keiner Ansicht. Medien-Ansichten wählen ihre Dateien unter Ansichten.</p>
           )}
         </section>
+        {detail?.file_url && (detail.kind === 'video' || detail.animated) ? (
+          <section>
+            <h3 className="text-sm font-medium text-fg mb-2">Vorschau</h3>
+            {detail.kind === 'video' ? (
+              <video src={detail.file_url} poster={pages[0]?.url} controls muted loop playsInline
+                className="w-full max-h-96 rounded-md bg-raised object-contain" />
+            ) : (
+              <img src={detail.file_url} alt="" className="w-full max-h-96 rounded-md bg-raised object-contain" />
+            )}
+          </section>
+        ) : (
         <section>
           <h3 className="text-sm font-medium text-fg mb-2">Seiten</h3>
           {pages.length ? (
@@ -141,6 +152,7 @@ function DetailPanel({ file, detail, error, canOpenViews, canEdit, onClose, onDe
             </p>
           ) : null}
         </section>
+        )}
       </div>
     </SidePanel>
   )
@@ -193,7 +205,18 @@ export default function Media() {
       const entry = { id: ++uploadSeq, name: file.name }
       setUploading((u) => [...u, entry])
       try {
-        await api.uploadFile(file, { name: file.name.replace(/\.[^.]+$/, ''), kind: uploadKind(file) })
+        const kind = uploadKind(file)
+        let poster = null
+        if (kind === 'video') {
+          try {
+            poster = await videoPoster(file)
+          } catch (e) {
+            toast.error(e.message)
+            setUploading((u) => u.filter((x) => x.id !== entry.id))
+            continue
+          }
+        }
+        await api.uploadFile(file, { name: file.name.replace(/\.[^.]+$/, ''), kind, poster })
       } catch (e) {
         toast.error(`„${file.name}“ wurde nicht hochgeladen. ${errorText(e)}`)
       }
@@ -243,7 +266,7 @@ export default function Media() {
     <div data-admin-page="media" data-state={state} data-polling={polling ? '' : undefined}>
       <PageHeader title="Medien" meta={count}
         actions={<Button variant="primary" icon={Upload} onClick={() => inputRef.current?.click()}>Datei hochladen</Button>} />
-      <input ref={inputRef} id={inputId} type="file" multiple accept="application/pdf,image/*" className="sr-only" tabIndex={-1}
+      <input ref={inputRef} id={inputId} type="file" multiple accept="application/pdf,image/*,video/mp4,video/webm,.mp4,.webm" className="sr-only" tabIndex={-1}
         aria-label="Datei wählen" onChange={(e) => { upload(e.target.files); e.target.value = '' }} />
 
       <div onDragOver={(e) => { e.preventDefault(); setDragOver(true) }} onDragLeave={() => setDragOver(false)} onDrop={onDrop}
@@ -256,7 +279,7 @@ export default function Media() {
             Datei wählen
           </button>
         </p>
-        <p className="text-xs text-fg-subtle mt-1">PDF oder Bild, höchstens 50 MB und 50 Seiten pro Datei. Jede Seite wird für 4K vorbereitet.</p>
+        <p className="text-xs text-fg-subtle mt-1">PDF, Bild (auch animiertes GIF) oder Video (MP4, WebM), höchstens 50 MB und 50 Seiten pro Datei. Videos laufen stumm in Schleife.</p>
         {uploading.length > 0 && (
           <ul className="text-sm text-fg-muted mt-3" role="status" aria-label="Lädt hoch">
             {uploading.map((u) => <li key={u.id}>Lädt hoch: {u.name}</li>)}
