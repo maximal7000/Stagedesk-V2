@@ -17,7 +17,7 @@ from .models import (
 
 TOP_KEYS = {'generated_at', 'reload_requested_at', 'screen', 'scheme', 'mode', 'view'}
 SCREEN_KEYS = {'slug', 'name', 'location', 'scale', 'orientation', 'power', 'scheme'}
-VIEW_KEYS = {'id', 'kind', 'layout', 'page_seconds', 'show_weather', 'weather', 'qr', 'data', 'clock_seconds'}
+VIEW_KEYS = {'id', 'kind', 'layout', 'page_seconds', 'show_weather', 'weather', 'qr', 'data', 'clock_seconds', 'layout_auto'}
 DATA_KEYS = {
     'departures': {'stations', 'disruptions', 'columns', 'time_format', 'show_disruptions', 'strip_city',
                    'disruption_column', 'status'},

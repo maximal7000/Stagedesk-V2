@@ -17,7 +17,12 @@ export const LAYOUT_OPTIONS = [
   { value: 'wide', label: 'Breit' },
 ]
 
-export function layoutHelp(layout) {
+export function layoutHelp(layout, kind) {
+  if (kind === 'media') {
+    if (layout === 'normal') return 'Immer im Rahmen mit Schullogo und Uhr.'
+    if (layout === 'wide') return 'Immer im Vollbild, ohne Rahmen und Uhr.'
+    return 'Vollbild, wenn die Seite zum Bildschirm passt (Querformat auf Querformat), sonst im Rahmen mit Uhr.'
+  }
   if (layout === 'normal') return 'Inhalt rechts neben dem Schullogo.'
   if (layout === 'wide') return 'Inhalt über die ganze Breite, das Schullogo liegt dahinter.'
   return 'Info und Medien: Normal. Abfahrten, Vertretungsplan, Geteilt und Wechsel: Breit.'

@@ -65,8 +65,8 @@ export default function MediaView({ view, orientation = 'landscape', frame = {} 
   return (
     <div data-display-state="view" data-view-kind="media" className="absolute inset-0">
       {shown.map((i) => (
-        <Slide key={i} pages={slides[i]} layout={view.layout} orientation={orientation} frame={frame} fadeIn={i === index && previous != null}
-          clockBelow={Number(data.per_screen) > 1 || orientation === 'portrait'} />
+        <Slide key={i} pages={slides[i]} layout={view.layout} auto={view.layout_auto !== false} orientation={orientation} frame={frame}
+          fadeIn={i === index && previous != null} clockBelow={Number(data.per_screen) > 1 || orientation === 'portrait'} />
       ))}
     </div>
   )
@@ -75,12 +75,21 @@ export default function MediaView({ view, orientation = 'landscape', frame = {} 
 // clockBelow: with several pages side by side, or on a portrait screen (a clock beside a landscape page
 // left it a third of the width), the clock sits at the bottom right, as in the other views, so the pages
 // get the whole width; a single page in landscape keeps the clock beside it.
-function Slide({ pages, layout, orientation, frame, fadeIn, clockBelow }) {
-  const borderless = pages.every((p) => p.orientation === orientation)
+// Layout: "Breit" always full screen, "Normal" always in the CI frame with the clock, "Automatisch"
+// (auto) full screen only when every page matches the screen orientation.
+function Slide({ pages, layout, auto, orientation, frame, fadeIn, clockBelow }) {
   const fade = fadeIn ? 'd-fade-in' : ''
-  if (borderless) {
+  if (!auto && layout === 'wide') {
+    // Black, never white edges; a page close to the screen's proportions fills it completely
     return (
-      <div className={`absolute inset-0 flex ${frame.scheme === 'dark' ? 'bg-[#000]' : 'bg-[#fff]'} ${fade}`}>
+      <div data-media-full className={`absolute inset-0 flex bg-[#000] ${fade}`}>
+        {pages.map((p, i) => <Page key={`${p.url}-${i}`} page={p} fill />)}
+      </div>
+    )
+  }
+  if (auto && pages.every((p) => p.orientation === orientation)) {
+    return (
+      <div data-media-full className={`absolute inset-0 flex ${frame.scheme === 'dark' ? 'bg-[#000]' : 'bg-[#fff]'} ${fade}`}>
         {pages.map((p, i) => <Page key={`${p.url}-${i}`} page={p} />)}
       </div>
     )
@@ -152,17 +161,26 @@ function MediaPane({ view }) {
 // framed: page in the CI frame with a fine edge so a white page on white stays recognisable as a page.
 // The page fills its cell as far as its proportions allow, also when the image is smaller than the cell
 // (a rendered PDF page is often only about 1300 px high, a 4K screen has more room).
-function Page({ page, framed = false }) {
+// fill: a page whose proportions differ from the cell by at most FILL_TOLERANCE covers it completely
+// (a 16:9 video on a 16:9 screen, a 1080p image on a slightly different panel); its edges are cut by
+// that little. Any other page keeps its proportions on the cell's background.
+const FILL_TOLERANCE = 1.2
+
+function Page({ page, framed = false, fill = false }) {
   const ref = useRef(null)
   const { width, height } = useBoxSize(ref)
   const ratio = page.width > 0 && page.height > 0 ? page.width / page.height : null
-  const fitted = ratio && width > 0 && height > 0 ? Math.min(width, height * ratio) : null
-  const size = {
-    width: page.width || undefined,
-    height: page.height || undefined,
-    style: fitted ? { width: fitted, height: fitted / ratio } : undefined,
-    className: `${fitted ? 'max-w-none' : 'h-auto max-h-full w-auto max-w-full'} object-contain ${framed ? 'd-page-edge' : ''}`,
-  }
+  const cell = width > 0 && height > 0 ? width / height : null
+  const cover = fill && ratio && cell && Math.max(ratio / cell, cell / ratio) <= FILL_TOLERANCE
+  const fitted = ratio && cell ? Math.min(width, height * ratio) : null
+  const size = cover
+    ? { width: page.width || undefined, height: page.height || undefined, className: 'h-full w-full max-w-none object-cover', 'data-cover': '' }
+    : {
+      width: page.width || undefined,
+      height: page.height || undefined,
+      style: fitted ? { width: fitted, height: fitted / ratio } : undefined,
+      className: `${fitted ? 'max-w-none' : 'h-auto max-h-full w-auto max-w-full'} object-contain ${framed ? 'd-page-edge' : ''}`,
+    }
   return (
     <div ref={ref} className="flex h-full min-w-0 flex-1 items-center justify-center">
       {page.motion_type === 'video' ? (

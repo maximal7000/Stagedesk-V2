@@ -139,7 +139,7 @@ function GeneralSection({ draft, set, kindProblem }) {
             {kindProblem || 'Die Einstellungen der anderen Typen bleiben gespeichert.'}
           </p>
         </div>
-        <Field label="Aufteilung" className="sm:col-span-2" help={layoutHelp(draft.layout)}>
+        <Field label="Aufteilung" className="sm:col-span-2" help={layoutHelp(draft.layout, draft.kind)}>
           <div className="max-w-md">
             <Segmented label="Aufteilung" options={LAYOUT_OPTIONS} value={draft.layout ?? 'auto'} onChange={(v) => set('layout', v)} />
           </div>

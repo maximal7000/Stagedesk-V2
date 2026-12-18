@@ -112,6 +112,9 @@ class PayloadTest(TestCase):
             payload = display.build_payload(screen, view, key_ok=True, now=now)
             self.assertEqual(payload['view']['layout'], 'wide')
             self.assertNotIn('style', payload['view'])
+            self.assertIs(payload['view']['layout_auto'], True)
+            view.layout = 'wide'
+            self.assertIs(display.build_payload(screen, view, key_ok=True, now=now)['view']['layout_auto'], False)
             self.assertEqual((payload['scheme'], payload['screen']['scheme']), ('light', 'light'))
             preview = display.build_payload(None, view, key_ok=True, now=now, preview=True)
             self.assertEqual((preview['scheme'], preview['screen']), ('dark', None))

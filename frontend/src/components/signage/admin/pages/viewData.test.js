@@ -239,6 +239,8 @@ describe('Aufteilung', () => {
     expect(layoutHelp('normal', 'info')).toBe('Inhalt rechts neben dem Schullogo.')
     expect(layoutHelp('wide', 'info')).toBe('Inhalt über die ganze Breite, das Schullogo liegt dahinter.')
     expect(layoutHelp('auto', 'info')).toBe('Info und Medien: Normal. Abfahrten, Vertretungsplan, Geteilt und Wechsel: Breit.')
+    expect(layoutHelp('wide', 'media')).toBe('Immer im Vollbild, ohne Rahmen und Uhr.')
+    expect(layoutHelp('normal', 'media')).toBe('Immer im Rahmen mit Schullogo und Uhr.')
   })
 
   it('sendet layout und nie style, dazu die Felder des Vertretungsplans', () => {

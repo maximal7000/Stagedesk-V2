@@ -528,6 +528,8 @@ def _view_object(view, key_ok, now, single_day=False):
         'id': view.id,
         'kind': view.kind,
         'layout': view.effective_layout(),
+        # Media: "Automatisch" picks frame or full screen per page, a chosen layout always applies
+        'layout_auto': view.layout == 'auto',
         'page_seconds': view.page_seconds,
         'show_weather': view.show_weather,
         'clock_seconds': view.clock_seconds is not False,
