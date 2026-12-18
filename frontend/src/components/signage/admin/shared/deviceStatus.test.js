@@ -123,6 +123,35 @@ describe('telemetryGroups', () => {
     expect(upd['Ausstehende Pakete'].value).toBe('4')
   })
 
+  it('zeigt jede Verbindung, die ins Internet zuerst, und den Proxy', () => {
+    const groups = telemetryGroups({
+      warnings: [{ code: 'wifi' }],
+      telemetry: {
+        network: {
+          kind: 'wifi', ip: '10.0.3.141',
+          interfaces: [
+            { name: 'eth0', kind: 'lan', state: 'up', ip: '192.168.100.1', prefix: 24, mac: 'dc:a6:32:aa:bb:cc', connection: 'sicp', default: false },
+            { name: 'wlan0', kind: 'wifi', state: 'up', ip: '10.0.3.141', prefix: 11, ssid: 'kath-edu', signal_dbm: -71, connection: 'kath-edu', gateway: '10.0.0.1', default: true },
+            { name: 'eth1', kind: 'lan', state: 'down', ip: null },
+          ],
+        },
+        proxy: { configured: 'http://webcache:3128', active: true },
+      },
+    })
+    expect(groups.map((g) => g.title)).toEqual(['WLAN wlan0', 'LAN eth0', 'LAN eth1', 'Proxy'])
+    const wlan = rows(groups, 'WLAN wlan0')
+    expect(wlan.Internet.value).toBe('über diese Verbindung')
+    expect(wlan.IP.value).toBe('10.0.3.141/11')
+    expect(wlan.Gateway.value).toBe('10.0.0.1')
+    expect(wlan.Signal).toMatchObject({ value: '-71 dBm', warn: true })
+    const eth = rows(groups, 'LAN eth0')
+    expect(eth.Internet.value).toBe('nein, nur lokal')
+    expect(eth.Verbindung.value).toBe('sicp')
+    expect(eth.Netzwerk).toBeUndefined()
+    expect(rows(groups, 'LAN eth1').Status.value).toBe('kein Kabel')
+    expect(rows(groups, 'Proxy').Gerade.value).toBe('über den Proxy')
+  })
+
   it('ohne Telemetrie keine Gruppen', () => {
     expect(telemetryGroups({ telemetry: {} })).toEqual([])
     expect(telemetryGroups(null)).toEqual([])

@@ -88,13 +88,42 @@ export function telemetryGroups(device) {
   const percent = (v, suffix) => (number(v) === null ? '' : `${Math.round(v)} %${suffix}`)
 
   const net = t.network || {}
-  add('Netz', [
-    row('Verbindung', NETWORK_KIND[net.kind] ?? text(net.kind)),
-    row('Netzwerk', net.kind === 'wifi' ? text(net.ssid) : ''),
-    row('Signal', net.kind === 'wifi' && number(net.signal_dbm) !== null ? `${Math.round(net.signal_dbm)} dBm` : '', codes.has('wifi')),
-    row('IP', text(net.ip)),
-    row('MAC', text(net.mac)),
-  ])
+  const interfaces = Array.isArray(net.interfaces) ? net.interfaces.filter((i) => i && text(i.name)) : []
+  if (interfaces.length) {
+    // Agent 1.12.0 and later: every connection, the one to the internet first (a SICP cable has none).
+    const ordered = [...interfaces].sort((a, b) => (b.default === true) - (a.default === true))
+    for (const i of ordered) {
+      const wifi = i.kind === 'wifi'
+      const ip = text(i.ip)
+      let state = ''
+      if (!ip) state = i.state === 'down' ? (wifi ? 'nicht verbunden' : 'kein Kabel') : 'keine Adresse'
+      add(`${NETWORK_KIND[i.kind] ?? 'Netz'} ${text(i.name)}`, [
+        row('Internet', ip ? (i.default === true ? 'über diese Verbindung' : 'nein, nur lokal') : ''),
+        row('Status', state),
+        row('Verbindung', text(i.connection)),
+        row('Netzwerk', wifi ? text(i.ssid) : ''),
+        row('Signal', wifi && number(i.signal_dbm) !== null ? `${Math.round(i.signal_dbm)} dBm` : '', i.default === true && codes.has('wifi')),
+        row('IP', ip && number(i.prefix) !== null ? `${ip}/${i.prefix}` : ip),
+        row('Gateway', text(i.gateway)),
+        row('MAC', text(i.mac)),
+      ])
+    }
+  } else {
+    add('Netz', [
+      row('Verbindung', NETWORK_KIND[net.kind] ?? text(net.kind)),
+      row('Netzwerk', net.kind === 'wifi' ? text(net.ssid) : ''),
+      row('Signal', net.kind === 'wifi' && number(net.signal_dbm) !== null ? `${Math.round(net.signal_dbm)} dBm` : '', codes.has('wifi')),
+      row('IP', text(net.ip)),
+      row('MAC', text(net.mac)),
+    ])
+  }
+  const proxy = t.proxy || {}
+  if (text(proxy.configured)) {
+    add('Proxy', [
+      row('Adresse', text(proxy.configured)),
+      row('Gerade', proxy.active === true ? 'über den Proxy' : 'direkt, der Proxy antwortet nicht'),
+    ])
+  }
 
   const sys = t.system || {}
   let throttle = ''
