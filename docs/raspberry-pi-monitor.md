@@ -723,14 +723,14 @@ Der Agent kann das ab Version 1.10.0. Reihenfolge, damit kein Pi unerreichbar wi
 nmcli connection show
 sudo nmcli connection add type wifi con-name kath-edu ifname wlan0 ssid "kath-edu" \
   wifi-sec.key-mgmt wpa-psk wifi-sec.psk "WLAN-PASSWORT" connection.autoconnect-priority 10
-sudo systemd-run --unit=wlan-wechsel bash -c 'nmcli connection up kath-edu; sleep 120;
+sudo systemd-run --unit=wifi-switch bash -c 'nmcli connection up kath-edu; sleep 120;
   if curl -sf --max-time 20 -x http://webcache:3128 https://stagedesk.t410.de/api/signage/agent/version -o /dev/null;
-  then nmcli connection modify "ALTER_NAME" connection.autoconnect no; echo "kath-edu ok";
-  else nmcli connection up "ALTER_NAME"; echo "zurück im alten WLAN"; fi'
+  then nmcli connection modify "ALTER_NAME" connection.autoconnect no; echo "kath-edu ok, keeping it";
+  else nmcli connection up "ALTER_NAME"; echo "server not reachable via proxy, back on the old network"; fi'
 ```
 
    SSH bricht dabei ab. Nach etwa 3 Minuten im Admin nachsehen: Bildschirm online und unter
-   Netzwerk „Gerade über den Proxy“. Ist er wieder im alten WLAN, zeigt `journalctl -u wlan-wechsel`
+   Netzwerk „Gerade über den Proxy“. Ist er wieder im alten WLAN, zeigt `journalctl -u wifi-switch`
    das Ergebnis. Das WLAN-Passwort gehört nur auf den Pi, nicht in Dateien im Repo.
 
 Was über den Proxy läuft: Verbindung zum Server (WebSocket), Kopplung, Screenshots, Agent-Updates,
