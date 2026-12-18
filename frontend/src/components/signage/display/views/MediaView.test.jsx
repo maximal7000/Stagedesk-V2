@@ -40,3 +40,40 @@ describe('MediaView mit Video und Animation', () => {
     expect(render([page()]).querySelector('img').getAttribute('src')).toBe('/media/monitor/pages/p.webp')
   })
 })
+
+describe('MediaView Aufteilung', () => {
+  let root
+  let host
+  afterEach(() => {
+    act(() => root.unmount())
+    host.remove()
+  })
+
+  function render(view, orientation = 'landscape') {
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    root = createRoot(host)
+    act(() => root.render(<MediaView orientation={orientation} frame={{ scheme: 'light' }}
+      view={{ kind: 'media', data: { seconds: 10, per_screen: 1, pages: [page({ orientation: 'portrait', width: 1080, height: 1920 })] }, ...view }} />))
+    return host
+  }
+
+  it('Breit: immer Vollbild auf Schwarz, ohne Rahmen und Uhr', () => {
+    const el = render({ layout: 'wide', layout_auto: false })
+    expect(el.querySelector('[data-media-full]').className).toContain('bg-[#000]')
+    expect(el.querySelector('.d-root')).toBeNull()
+  })
+
+  it('Normal: immer im Rahmen mit Uhr, auch wenn die Seite zum Bildschirm passt', () => {
+    const el = render({ layout: 'normal', layout_auto: false }, 'portrait')
+    expect(el.querySelector('[data-media-full]')).toBeNull()
+    expect(el.querySelector('.d-root')).not.toBeNull()
+  })
+
+  it('Automatisch: Vollbild nur bei passender Ausrichtung', () => {
+    expect(render({ layout: 'normal', layout_auto: true }, 'portrait').querySelector('[data-media-full]')).not.toBeNull()
+    act(() => root.unmount())
+    host.remove()
+    expect(render({ layout: 'normal', layout_auto: true }).querySelector('[data-media-full]')).toBeNull()
+  })
+})
