@@ -66,18 +66,17 @@ export default function MediaView({ view, orientation = 'landscape', frame = {} 
     <div data-display-state="view" data-view-kind="media" className="absolute inset-0">
       {shown.map((i) => (
         <Slide key={i} pages={slides[i]} layout={view.layout} auto={view.layout_auto !== false} orientation={orientation} frame={frame}
-          fadeIn={i === index && previous != null} clockBelow={Number(data.per_screen) > 1 || orientation === 'portrait'} />
+          fadeIn={i === index && previous != null} />
       ))}
     </div>
   )
 }
 
-// clockBelow: with several pages side by side, or on a portrait screen (a clock beside a landscape page
-// left it a third of the width), the clock sits at the bottom right, as in the other views, so the pages
-// get the whole width; a single page in landscape keeps the clock beside it.
 // Layout: "Breit" always full screen, "Normal" always in the CI frame with the clock, "Automatisch"
 // (auto) full screen only when every page matches the screen orientation.
-function Slide({ pages, layout, auto, orientation, frame, fadeIn, clockBelow }) {
+// In the frame the clock always stands at the bottom, so the pages get the whole width: in landscape
+// "Normal" at the bottom of the logo column, otherwise at the bottom right.
+function Slide({ pages, layout, auto, orientation, frame, fadeIn }) {
   const fade = fadeIn ? 'd-fade-in' : ''
   if (!auto && layout === 'wide') {
     // Black, never white edges; a page close to the screen's proportions fills it completely
@@ -96,7 +95,7 @@ function Slide({ pages, layout, auto, orientation, frame, fadeIn, clockBelow }) 
   }
   // Layout "Normal" in landscape: the clock with weekday and date stands at the bottom of the logo column,
   // under the wheel; no footer row, so the pages get the whole height
-  if (clockBelow && layout === 'normal' && orientation !== 'portrait' && frame.wheel !== false) {
+  if (layout === 'normal' && orientation !== 'portrait' && frame.wheel !== false) {
     const corner = <ClockBox variant="corner" staleSince={frame.staleSince} seconds={frame.seconds !== false} className="text-[3.75rem]" />
     return (
       <div className={`absolute inset-0 ${fade}`}>
@@ -108,32 +107,18 @@ function Slide({ pages, layout, auto, orientation, frame, fadeIn, clockBelow }) 
       </div>
     )
   }
-  if (clockBelow) {
-    const footer = (
-      // d-footer-item: the footer shows only with an item in it (display.css). No box: on the white frame
-      // a grey box looked like a stray element; the clock stands on its own, right-aligned under the pages.
-      <div className="d-footer-item flex h-full items-end justify-end">
-        <ClockBox variant="compact" staleSince={frame.staleSince} seconds={frame.seconds !== false} row className="text-[4.25rem]" />
-      </div>
-    )
-    return (
-      <div className={`absolute inset-0 ${fade}`}>
-        <Frame layout={layout} scheme={frame.scheme} orientation={orientation} wheel={frame.wheel} stripe={frame.stripe} footer={footer}>
-          <div className="flex h-full gap-[1.5rem]">
-            {pages.map((p, i) => <Page key={`${p.url}-${i}`} page={p} framed />)}
-          </div>
-        </Frame>
-      </div>
-    )
-  }
+  const footer = (
+    // d-footer-item: the footer shows only with an item in it (display.css). No box: on the white frame
+    // a grey box looked like a stray element; the clock stands on its own, right-aligned under the pages.
+    <div className="d-footer-item flex h-full items-end justify-end">
+      <ClockBox variant="compact" staleSince={frame.staleSince} seconds={frame.seconds !== false} row className="text-[4.25rem]" />
+    </div>
+  )
   return (
     <div className={`absolute inset-0 ${fade}`}>
-      <Frame layout={layout} scheme={frame.scheme} orientation={orientation} wheel={frame.wheel} stripe={frame.stripe}>
-        <div className="flex h-full gap-[2.5rem]">
-          <div className="flex min-w-0 flex-1 gap-[1.5rem]">
-            {pages.map((p, i) => <Page key={`${p.url}-${i}`} page={p} framed />)}
-          </div>
-          <ClockBox variant="compact" staleSince={frame.staleSince} seconds={frame.seconds !== false} className="shrink-0 pt-[1.75rem] text-[5.5rem]" />
+      <Frame layout={layout} scheme={frame.scheme} orientation={orientation} wheel={frame.wheel} stripe={frame.stripe} footer={footer}>
+        <div className="flex h-full gap-[1.5rem]">
+          {pages.map((p, i) => <Page key={`${p.url}-${i}`} page={p} framed />)}
         </div>
       </Frame>
     </div>

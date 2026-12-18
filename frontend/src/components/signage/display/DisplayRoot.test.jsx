@@ -159,14 +159,14 @@ describe('DisplayRoot', () => {
     expect(el.querySelector('[data-clock="corner"] .d-clock-sec')).toBeNull()
   })
 
-  it('Medien, Breit, mehrere Seiten: Uhr unten rechts unter den Seiten; eine Seite: Uhr daneben', () => {
+  it('Medien im Rahmen: Uhr immer unten (Breit unter den Seiten, Normal unten in der Logo-Spalte, auch bei einer Seite)', () => {
     let el = render({ payload: { screen, view: media(2, { layout: 'wide' }), mode: null }, state: 'ok', lastOkAt })
     expect(el.querySelector('.d-footer-row .d-clock')).not.toBeNull()
     expect(el.querySelector('[data-clock="corner"]')).toBeNull()
     act(() => root.unmount())
     el = render({ payload: { screen, view: media(1), mode: null }, state: 'ok', lastOkAt })
-    expect(el.querySelector('.d-footer')).toBeNull()
-    expect(el.querySelector('[data-clock="corner"]')).toBeNull()
+    expect(el.querySelector('[data-clock="corner"]')).not.toBeNull()
+    expect(el.querySelectorAll('.d-clock')).toHaveLength(1)
   })
 
   it('Medien: der Stand-Hinweis steht bei der Uhr in der Logo-Ecke bzw. neben der Uhr unter den Seiten', () => {
