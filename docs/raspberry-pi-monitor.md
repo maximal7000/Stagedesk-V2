@@ -746,7 +746,7 @@ geht die Uhr falsch und HTTPS scheitert ebenfalls (`timedatectl` zeigt „System
 Neu-Installation in so einem Netz:
 
 ```bash
-curl -fsSL -x http://webcache:3128 https://stagedesk.t410.de/api/signage/agent/install.sh | sudo STAGEDESK_PROXY=http://webcache:3128 bash
+curl -fsSL -x http://webcache:3128 https://signage.t410.de/api/signage/agent/install.sh | sudo STAGEDESK_PROXY=http://webcache:3128 bash
 ```
 
 ### Neue IP nach dem Netzwechsel finden
