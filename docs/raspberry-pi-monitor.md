@@ -717,6 +717,7 @@ Der Agent kann das ab Version 1.10.0. Reihenfolge, damit kein Pi unerreichbar wi
 3. Auf dem Pi (per SSH) das neue WLAN anlegen und umschalten. Der Wechsel läuft als eigener Dienst
    weiter, wenn SSH abbricht: nach 2 Minuten prüft der Pi über den Proxy, ob er den Server erreicht.
    Klappt das, nimmt er das alte WLAN nicht mehr automatisch; sonst geht er zurück ins alte WLAN.
+   Geprüft wird der Server, mit dem der Agent verbunden ist (`server` in `/etc/stagedesk-agent/config.json`).
    `ALTER_NAME` ist der Name aus `nmcli connection show`.
 
 ```bash
@@ -724,7 +725,8 @@ nmcli connection show
 sudo nmcli connection add type wifi con-name kath-edu ifname wlan0 ssid "kath-edu" \
   wifi-sec.key-mgmt wpa-psk wifi-sec.psk "WLAN-PASSWORT" connection.autoconnect-priority 10
 sudo systemd-run --unit=wifi-switch bash -c 'nmcli connection up kath-edu; sleep 120;
-  if curl -sf --max-time 20 -x http://webcache:3128 https://stagedesk.t410.de/api/signage/agent/version -o /dev/null;
+  server=$(python3 -c "import json; print(json.load(open(\"/etc/stagedesk-agent/config.json\"))[\"server\"].rstrip(\"/\"))");
+  if curl -sf --max-time 20 -x http://webcache:3128 "$server/api/signage/agent/version" -o /dev/null;
   then nmcli connection modify "ALTER_NAME" connection.autoconnect no; echo "kath-edu ok, keeping it";
   else nmcli connection up "ALTER_NAME"; echo "server not reachable via proxy, back on the old network"; fi'
 ```
