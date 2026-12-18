@@ -15,6 +15,7 @@ from .updater import Updater
 from .commands import CommandContext, PlaceholderUpdater, execute
 from .config import Config
 from .proxy import PROXY
+from . import system_proxy
 from .connection import Connection
 from .kiosk import Kiosk
 from .local_pages import LocalPages
@@ -119,6 +120,10 @@ class Agent:
     def _apply_proxy(self):
         """A changed proxy also changes kiosk.env, so the next _set_kiosk restarts Chromium with the new policy."""
         PROXY.configure(self.config.proxy)
+        try:
+            system_proxy.apply(self.config.paths, PROXY.url, self.runner)
+        except Exception:
+            log.exception("system-wide proxy failed")
         if not hasattr(self.kiosk, "set_proxy"):
             return
         self.kiosk.set_proxy(PROXY.url)
@@ -530,6 +535,10 @@ def main():
     if early["reboot"]:
         agent.request_daily_reboot()
     agent.kiosk.set_proxy(PROXY.url)
+    try:
+        system_proxy.apply(paths, PROXY.url, runner)
+    except Exception:
+        log.exception("system-wide proxy failed")
     try:
         if agent.kiosk.ensure_browser_policy() and agent.kiosk.is_running():
             agent.kiosk.restart()
