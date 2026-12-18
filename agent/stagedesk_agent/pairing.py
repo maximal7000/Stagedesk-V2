@@ -6,6 +6,7 @@ import time
 import urllib.error
 import urllib.request
 from .config import backoff_delays
+from .proxy import PROXY
 from datetime import datetime, timedelta, timezone
 
 log = logging.getLogger("stagedesk_agent.pairing")
@@ -23,7 +24,7 @@ def http_post(url, payload, timeout=15):
         url, data=json.dumps(payload).encode(), method="POST",
         headers={"Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with PROXY.urlopen(request, timeout=timeout) as response:
             status, raw = response.status, response.read()
     except urllib.error.HTTPError as err:
         status, raw = err.code, err.read()

@@ -6,6 +6,7 @@ import shutil
 from datetime import datetime, timezone
 
 from .power import KIOSK_USER, wayland_command
+from .proxy import PROXY
 
 log = logging.getLogger("stagedesk_agent.telemetry")
 APT_CACHE_SECONDS = 3600
@@ -236,4 +237,5 @@ def collect(runner, paths, now, power_status=None):
         "system": _system(runner, paths),
         "display": _display(runner, paths, power_status),
         "updates": _updates(runner, paths, now),
+        "proxy": PROXY.status(),
     }

@@ -159,6 +159,7 @@ def hello_payload(device: Device) -> dict:
         "daily_reboot": screen.daily_reboot,
         "output_mode": screen.output_mode,
         "output_transform": screen.output_transform,
+        "proxy": screen.proxy,
         "agent_version": version,
         "agent_sha256": sha256,
     }

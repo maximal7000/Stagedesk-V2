@@ -731,6 +731,27 @@ class ScreenDeviceFieldsApiTest(DeviceApiBase):
         self.screen.refresh_from_db()
         self.assertEqual((self.screen.output_mode, self.screen.output_transform), ('', '270'))
 
+    def test_proxy(self):
+        from .devices import hello_payload
+        url = f'/screens/{self.screen.id}'
+        self.assertIsNone(hello_payload(self.device)['proxy'])  # new screens keep what the Pi has
+        self.grant('signage.setup')
+        self.assertEqual(self.put(url, {'proxy': 'http://webcache:3128'}).status_code, 403)
+        self.grant('signage.devices')
+        with mock.patch('signage.push.push_device_hello') as hello, \
+                self.captureOnCommitCallbacks(execute=True):
+            r = self.put(url, {'proxy': ' http://webcache:3128/ '})
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()['proxy'], 'http://webcache:3128')
+        hello.assert_called_once()
+        self.device.refresh_from_db()
+        self.assertEqual(hello_payload(self.device)['proxy'], 'http://webcache:3128')
+        for bad in ('webcache:3128', 'https://webcache:3128', 'http://u:p@webcache:3128', 'http://webcache',
+                    'http://webcache:0', 'http://webcache:70000', 'http://webcache:3128/x', 'http://a b:1'):
+            self.assertEqual(self.put(url, {'proxy': bad}).status_code, 422, bad)
+        self.assertEqual(self.put(url, {'proxy': ''}).json()['proxy'], '')
+        self.assertIsNone(self.put(url, {'proxy': None}).json()['proxy'])
+
     def test_devices_permission_alone_does_not_edit_other_fields(self):
         self.grant('signage.devices')
         self.assertEqual(self.put(f'/screens/{self.screen.id}', {'name': 'Neu'}).status_code, 403)

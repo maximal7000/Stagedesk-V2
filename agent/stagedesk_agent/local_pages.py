@@ -4,6 +4,8 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from .proxy import PROXY
+
 NO_SERVER = "Keine Verbindung zum Server."
 
 _STYLE = """
@@ -38,8 +40,9 @@ def _page(body):
 
 
 class LocalPages:
-    def __init__(self, port=8765, clock=time.monotonic):
+    def __init__(self, port=8765, clock=time.monotonic, pac=None):
         self._requested_port = port
+        self.pac = pac or PROXY.pac
         self.clock = clock
         self._lock = threading.Lock()
         self._state = ("none",)
@@ -95,8 +98,11 @@ class LocalPages:
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
-                if self.path.split("?")[0] == "/state":
+                path = self.path.split("?")[0]
+                if path == "/state":
                     body, kind = json.dumps(pages.state()).encode("utf-8"), "application/json"
+                elif path == "/proxy.pac":
+                    body, kind = pages.pac().encode("utf-8"), "application/x-ns-proxy-autoconfig"
                 else:
                     body, kind = pages.render().encode("utf-8"), "text/html"
                 self.send_response(200)

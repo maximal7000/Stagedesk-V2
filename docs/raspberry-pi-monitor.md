@@ -704,6 +704,47 @@ nmcli connection show                      # alle anzeigen
 sudo nmcli connection delete "ALTER_NAME"  # altes WLAN löschen
 ```
 
+### Wechsel in ein WLAN mit Proxy (z. B. kath-edu)
+
+Manche Netze lassen nur über einen Web-Proxy ins Internet (kath-edu: `http://webcache:3128`).
+Der Agent kann das ab Version 1.10.0. Reihenfolge, damit kein Pi unerreichbar wird:
+
+1. Server deployen (Migration `signage` 0059) und warten, bis alle Pis Agent 1.10.0 melden
+   (Bildschirm-Detail, Gerätebox; das Selbst-Update kommt mit dem nächsten Hello).
+2. Im Admin unter Bildschirm › **Netzwerk** „Proxy“ wählen und `http://webcache:3128` eintragen,
+   speichern. Der Pi nutzt den Proxy nur, solange er antwortet: im alten Netz geht er weiter direkt
+   raus. Unter dem Feld steht, ob er gerade über den Proxy geht.
+3. Auf dem Pi (per SSH) das neue WLAN anlegen und umschalten. Der Wechsel läuft als eigener Dienst
+   weiter, wenn SSH abbricht: nach 2 Minuten prüft der Pi über den Proxy, ob er den Server erreicht.
+   Klappt das, nimmt er das alte WLAN nicht mehr automatisch; sonst geht er zurück ins alte WLAN.
+   `ALTER_NAME` ist der Name aus `nmcli connection show`.
+
+```bash
+nmcli connection show
+sudo nmcli connection add type wifi con-name kath-edu ifname wlan0 ssid "kath-edu" \
+  wifi-sec.key-mgmt wpa-psk wifi-sec.psk "WLAN-PASSWORT" connection.autoconnect-priority 10
+sudo systemd-run --unit=wlan-wechsel bash -c 'nmcli connection up kath-edu; sleep 120;
+  if curl -sf --max-time 20 -x http://webcache:3128 https://stagedesk.t410.de/api/signage/agent/version -o /dev/null;
+  then nmcli connection modify "ALTER_NAME" connection.autoconnect no; echo "kath-edu ok";
+  else nmcli connection up "ALTER_NAME"; echo "zurück im alten WLAN"; fi'
+```
+
+   SSH bricht dabei ab. Nach etwa 3 Minuten im Admin nachsehen: Bildschirm online und unter
+   Netzwerk „Gerade über den Proxy“. Ist er wieder im alten WLAN, zeigt `journalctl -u wlan-wechsel`
+   das Ergebnis. Das WLAN-Passwort gehört nur auf den Pi, nicht in Dateien im Repo.
+
+Was über den Proxy läuft: Verbindung zum Server (WebSocket), Kopplung, Screenshots, Agent-Updates,
+`apt`-Updates und Chromium (über `http://127.0.0.1:8765/proxy.pac`, Proxy zuerst, sonst direkt).
+Bricht der Proxy HTTPS auf (eigenes Zertifikat), scheitern die Verbindungen; dann muss dessen
+Zertifikat auf den Pi. Die Uhrzeit holt der Pi per NTP, nicht über den Proxy: ist NTP gesperrt,
+geht die Uhr falsch und HTTPS scheitert ebenfalls (`timedatectl` zeigt „System clock synchronized“).
+
+Neu-Installation in so einem Netz:
+
+```bash
+curl -fsSL -x http://webcache:3128 https://stagedesk.t410.de/api/signage/agent/install.sh | sudo STAGEDESK_PROXY=http://webcache:3128 bash
+```
+
 ### Neue IP nach dem Netzwechsel finden
 
 SSH bricht beim Wechsel ab und die alte IP gilt nicht mehr. Am einfachsten

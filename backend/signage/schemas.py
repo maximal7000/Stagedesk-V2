@@ -315,6 +315,7 @@ class ScreenListSchema(Schema):
     daily_reboot: bool = True
     output_mode: str = ''
     output_transform: str = 'normal'
+    proxy: Optional[str] = None
     on_air_enabled: bool = False
     on_air_display: str = 'fullscreen'
     on_air_side: str = 'right'
@@ -382,6 +383,7 @@ class ScreenUpdateSchema(Schema):
     daily_reboot: Optional[bool] = None
     output_mode: Optional[str] = None
     output_transform: Optional[Literal['normal', '90', '180', '270']] = None
+    proxy: Optional[str] = None
     on_air_enabled: Optional[bool] = None
     on_air_display: Optional[Literal['fullscreen', 'split']] = None
     on_air_side: Optional[Literal['left', 'right']] = None

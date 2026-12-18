@@ -11,10 +11,10 @@ import stat
 import sys
 import tarfile
 import time
-import urllib.request
 from datetime import datetime, timezone
 
 from .paths import Paths
+from .proxy import PROXY
 from .timers import _write_if_changed
 
 log = logging.getLogger("stagedesk_agent.self_update")
@@ -45,7 +45,7 @@ def download(url, dest, deadline=DOWNLOAD_DEADLINE):
     digest = hashlib.sha256()
     end = time.monotonic() + deadline
     size = 0
-    with urllib.request.urlopen(url, timeout=DOWNLOAD_TIMEOUT) as response, open(dest, "wb") as out:
+    with PROXY.urlopen(url, timeout=DOWNLOAD_TIMEOUT) as response, open(dest, "wb") as out:
         while True:
             chunk = response.read(64 * 1024)
             if not chunk:

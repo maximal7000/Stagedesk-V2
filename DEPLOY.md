@@ -327,6 +327,12 @@ Migration `signage` 0058 (`MediaFile.animated`, Art `video`). Videos (MP4/WebM, 
 
 Rückweg: `python manage.py migrate signage 0057`, dann den alten Stand deployen. Videos zeigen danach nur ihr Vorschaubild, animierte Bilder ihr erstes Bild.
 
+## Geräte-Agent: Web-Proxy
+
+Migration `signage` 0059 (`Screen.proxy`, null = wie am Pi eingerichtet, leer = kein Proxy, sonst `http://host:port`), Agent 1.10.0. Der Agent nutzt den Proxy nur, solange er auf TCP antwortet (Prüfung höchstens einmal pro Minute), sonst direkt; den Proxy vor dem Netzwechsel zu setzen ist also gefahrlos. Ablauf und WLAN-Wechsel: `docs/raspberry-pi-monitor.md`, Abschnitt „Wechsel in ein WLAN mit Proxy“.
+
+Rückweg: `python manage.py migrate signage 0058`, dann den alten Stand deployen. Pis mit Agent 1.10.0 behalten den zuletzt gesetzten Proxy in ihrer `config.json`; entfernen mit `curl -fsSL … | sudo STAGEDESK_PROXY= bash` oder im Admin vor dem Rückweg „Kein Proxy“ speichern.
+
 ## V1-Backup
 
 `/srv/t-ag/` wurde in `/srv/t-ag-backup/` verschoben. Wird nicht mehr von einem Service angefasst.

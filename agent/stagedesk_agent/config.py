@@ -5,7 +5,7 @@ import random
 
 DEFAULT_SERVER = "https://stagedesk.t410.de"
 _HELLO_FIELDS = ("slug", "key", "kiosk_url", "power_method", "power_config",
-                 "update_window", "auto_updates", "daily_reboot", "output_mode", "output_transform")
+                 "update_window", "auto_updates", "daily_reboot", "output_mode", "output_transform", "proxy")
 
 
 class Config:
@@ -23,6 +23,7 @@ class Config:
         self.daily_reboot = True
         self.output_mode = ""
         self.output_transform = "normal"
+        self.proxy = ""  # http://host:port or empty; a hello with null keeps it
 
     @classmethod
     def load(cls, paths):

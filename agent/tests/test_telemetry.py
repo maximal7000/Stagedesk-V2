@@ -197,7 +197,7 @@ class TelemetryTests(unittest.TestCase):
 
     def test_every_group_present_and_json_small(self):
         data = self.collect(WIFI)[0]
-        self.assertEqual(set(data), {"network", "system", "display", "updates"})
+        self.assertEqual(set(data), {"network", "system", "display", "updates", "proxy"})
         self.assertLess(len(json.dumps(data)), 64 * 1024)
 
     def test_long_error_text_is_truncated(self):
