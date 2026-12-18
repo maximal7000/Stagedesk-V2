@@ -329,7 +329,7 @@ Rückweg: `python manage.py migrate signage 0057`, dann den alten Stand deployen
 
 ## Geräte-Agent: Web-Proxy
 
-Migration `signage` 0059 (`Screen.proxy`, null = wie am Pi eingerichtet, leer = kein Proxy, sonst `http://host:port`), Agent 1.10.0. Der Agent nutzt den Proxy nur, solange er auf TCP antwortet (Prüfung höchstens einmal pro Minute), sonst direkt; den Proxy vor dem Netzwechsel zu setzen ist also gefahrlos. Ablauf und WLAN-Wechsel: `docs/raspberry-pi-monitor.md`, Abschnitt „Wechsel in ein WLAN mit Proxy“.
+Migration `signage` 0059 (`Screen.proxy`, null = wie am Pi eingerichtet, leer = kein Proxy, sonst `http://host:port`), Agent 1.10.0. Der Agent nutzt den Proxy nur, solange er auf TCP antwortet (Prüfung höchstens einmal pro Minute), sonst direkt; den Proxy vor dem Netzwechsel zu setzen ist also gefahrlos. Ab Agent 1.11.0 schreibt der Agent den Proxy auch systemweit (apt, Login-Shells, sudo; ohne Proxy entfernt er die Dateien wieder, Migration ist dafür keine nötig). Ablauf und WLAN-Wechsel: `docs/raspberry-pi-monitor.md`, Abschnitt „Wechsel in ein WLAN mit Proxy“.
 
 Rückweg: `python manage.py migrate signage 0058`, dann den alten Stand deployen. Pis mit Agent 1.10.0 behalten den zuletzt gesetzten Proxy in ihrer `config.json`; entfernen mit `curl -fsSL … | sudo STAGEDESK_PROXY= bash` oder im Admin vor dem Rückweg „Kein Proxy“ speichern.
 

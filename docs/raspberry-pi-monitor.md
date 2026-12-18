@@ -735,6 +735,8 @@ sudo systemd-run --unit=wifi-switch bash -c 'nmcli connection up kath-edu; sleep
 
 Was über den Proxy läuft: Verbindung zum Server (WebSocket), Kopplung, Screenshots, Agent-Updates,
 `apt`-Updates und Chromium (über `http://127.0.0.1:8765/proxy.pac`, Proxy zuerst, sonst direkt).
+Ab Agent 1.11.0 auch alles, was du von Hand startest: `apt`, `curl`, `wget`, auch mit `sudo`. Die
+Shell prüft beim Login, ob der Proxy antwortet; nach einem Netzwechsel neu einloggen.
 Bricht der Proxy HTTPS auf (eigenes Zertifikat), scheitern die Verbindungen; dann muss dessen
 Zertifikat auf den Pi. Die Uhrzeit holt der Pi per NTP, nicht über den Proxy: ist NTP gesperrt,
 geht die Uhr falsch und HTTPS scheitert ebenfalls (`timedatectl` zeigt „System clock synchronized“).
