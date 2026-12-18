@@ -21,6 +21,10 @@ def ok(text):
     return RunResult(0, text, "")
 
 
+def flat(network):
+    return {k: v for k, v in network.items() if k != "interfaces"}
+
+
 WIFI = {
     ("ip", "-j", "addr"): ok(sample("ip_addr_wifi.json")),
     ("iw", "dev", "wlan0", "link"): ok(sample("iw_link.txt")),
@@ -45,13 +49,13 @@ class TelemetryTests(unittest.TestCase):
 
     def test_wifi_signal_and_ssid_parsed(self):
         data, _ = self.collect(WIFI)
-        self.assertEqual(data["network"], {
+        self.assertEqual(flat(data["network"]), {
             "kind": "wifi", "ssid": "KATH-Lehrer", "signal_dbm": -58,
             "ip": "172.22.0.229", "mac": "dc:a6:32:11:22:33"})
 
     def test_lan_has_no_signal(self):
         data, runner = self.collect(LAN)
-        self.assertEqual(data["network"], {
+        self.assertEqual(flat(data["network"]), {
             "kind": "lan", "ssid": None, "signal_dbm": None,
             "ip": "192.168.100.20", "mac": "dc:a6:32:aa:bb:cc"})
         self.assertNotIn("iw", [c[0][0] for c in runner.calls])
@@ -63,7 +67,8 @@ class TelemetryTests(unittest.TestCase):
 
     def test_ip_failure_gives_all_none(self):
         data, _ = self.collect({("ip", "-j", "addr"): RunResult(127, "", "not found")})
-        self.assertEqual(data["network"], {"kind": None, "ssid": None, "signal_dbm": None, "ip": None, "mac": None})
+        self.assertEqual(data["network"], {"kind": None, "ssid": None, "signal_dbm": None, "ip": None, "mac": None,
+                                           "interfaces": []})
 
     def test_wifi_not_connected(self):
         responses = dict(WIFI)
@@ -215,6 +220,62 @@ class TelemetryTests(unittest.TestCase):
         data = telemetry.collect(Boom(LAN), self.paths, NOW)
         self.assertIsNone(data["system"]["temperature_c"])
         self.assertEqual(data["network"]["kind"], "lan")
+
+
+class InterfaceTests(unittest.TestCase):
+    """A SICP screen: the Pi serves the screen on eth0 (no route) and reaches the internet over wifi."""
+    ADDR = json.dumps([
+        {"ifname": "lo", "operstate": "UNKNOWN", "address": "00:00:00:00:00:00",
+         "addr_info": [{"family": "inet", "local": "127.0.0.1", "prefixlen": 8}]},
+        {"ifname": "eth0", "operstate": "UP", "address": "dc:a6:32:aa:bb:cc",
+         "addr_info": [{"family": "inet", "local": "192.168.100.1", "prefixlen": 24}]},
+        {"ifname": "wlan0", "operstate": "UP", "address": "dc:a6:32:11:22:33",
+         "addr_info": [{"family": "inet", "local": "10.0.3.141", "prefixlen": 11},
+                       {"family": "inet6", "local": "fe80::1", "prefixlen": 64}]},
+    ])
+    ROUTE = json.dumps([{"dst": "default", "gateway": "10.0.0.1", "dev": "wlan0", "protocol": "dhcp", "metric": 600}])
+    NMCLI = "wlan0:kath-edu\neth0:sicp\\:lan\nlo:lo\np2p-dev-wlan0:--\n"
+
+    def setUp(self):
+        self.paths = make_paths(self)
+        telemetry.reset_cache()
+
+    def network(self, route=None, nmcli=None):
+        responses = {
+            ("ip", "-j", "addr"): ok(self.ADDR),
+            ("ip", "-j", "route", "show", "default"): route or ok(self.ROUTE),
+            ("nmcli", "-t", "-f", "DEVICE,CONNECTION", "device"): nmcli or ok(self.NMCLI),
+            ("iw", "dev", "wlan0", "link"): ok(sample("iw_link.txt")),
+        }
+        return telemetry.collect(FakeRunner(responses), self.paths, NOW)["network"]
+
+    def test_internet_connection_wins_over_the_screen_cable(self):
+        net = self.network()
+        self.assertEqual(flat(net), {"kind": "wifi", "ssid": "KATH-Lehrer", "signal_dbm": -58,
+                                     "ip": "10.0.3.141", "mac": "dc:a6:32:11:22:33"})
+
+    def test_every_interface_listed(self):
+        net = self.network()
+        self.assertEqual([i["name"] for i in net["interfaces"]], ["eth0", "wlan0"])
+        eth, wlan = net["interfaces"]
+        self.assertEqual(eth, {"name": "eth0", "kind": "lan", "state": "up", "ip": "192.168.100.1", "prefix": 24,
+                               "mac": "dc:a6:32:aa:bb:cc", "ssid": None, "signal_dbm": None,
+                               "connection": "sicp:lan", "gateway": None, "default": False})
+        self.assertEqual((wlan["connection"], wlan["gateway"], wlan["default"], wlan["prefix"]),
+                         ("kath-edu", "10.0.0.1", True, 11))
+        self.assertEqual(wlan["ssid"], "KATH-Lehrer")
+
+    def test_without_route_or_nmcli_cable_wins_as_before(self):
+        failed = RunResult(1, "", "no")
+        net = self.network(route=failed, nmcli=failed)
+        self.assertEqual(net["kind"], "lan")
+        self.assertEqual(net["ip"], "192.168.100.1")
+        self.assertTrue(all(i["connection"] is None and not i["default"] for i in net["interfaces"]))
+
+    def test_unplugged_cable_is_listed_without_address(self):
+        net = telemetry.collect(FakeRunner(WIFI), self.paths, NOW)["network"]
+        eth = net["interfaces"][0]
+        self.assertEqual((eth["name"], eth["state"], eth["ip"]), ("eth0", "down", None))
 
 
 if __name__ == "__main__":

@@ -76,20 +76,67 @@ def _wifi_details(runner, name):
     return ssid, signal
 
 
+def _default_route(runner):
+    """The route the Pi reaches the internet through (lowest metric), or None."""
+    out = _safe(_output, runner, ["ip", "-j", "route", "show", "default"])
+    try:
+        routes = [r for r in json.loads(out) if isinstance(r, dict) and r.get("dev")] if out else []
+    except ValueError:
+        return None
+    routes.sort(key=lambda r: r.get("metric") or 0)
+    return routes[0] if routes else None
+
+
+def _nm_connections(runner):
+    """{device: NetworkManager connection name}; nmcli -t escapes ':' in names as '\\:'."""
+    out = _safe(_output, runner, ["nmcli", "-t", "-f", "DEVICE,CONNECTION", "device"]) or ""
+    names = {}
+    for line in out.splitlines():
+        parts = re.split(r"(?<!\\):", line, maxsplit=1)
+        if len(parts) == 2 and parts[1] and parts[1] != "--":
+            names[parts[0].replace("\\:", ":")] = parts[1].replace("\\:", ":")
+    return names
+
+
+def _kind(name):
+    if name.startswith("wl"):
+        return "wifi"
+    if name.startswith(("eth", "en", "usb")):
+        return "lan"
+    return "other"
+
+
 def _network(runner):
-    result = {"kind": None, "ssid": None, "signal_dbm": None, "ip": None, "mac": None}
-    candidates = [i for i in _interfaces(runner) if i.get("ifname") != "lo" and _ipv4(i)]
-    # a cable wins over wifi
-    candidates.sort(key=lambda i: 0 if not i["ifname"].startswith("wl") else 1)
+    """The connection to the internet (flat fields, as before) and every interface the Pi has."""
+    result = {"kind": None, "ssid": None, "signal_dbm": None, "ip": None, "mac": None, "interfaces": []}
+    interfaces = [i for i in _interfaces(runner) if i.get("ifname") and i.get("ifname") != "lo"]
+    route = _default_route(runner)
+    names = _nm_connections(runner) if interfaces else {}
+    entries = []
+    for interface in interfaces:
+        name = interface["ifname"]
+        kind = _kind(name)
+        ip = _ipv4(interface)
+        entry = {"name": name, "kind": kind, "state": str(interface.get("operstate") or "").lower() or None,
+                 "ip": ip, "prefix": None, "mac": interface.get("address"), "ssid": None, "signal_dbm": None,
+                 "connection": names.get(name), "gateway": None, "default": bool(route and route.get("dev") == name)}
+        for info in interface.get("addr_info", []):
+            if info.get("family") == "inet" and info.get("local") == ip:
+                entry["prefix"] = info.get("prefixlen")
+        if entry["default"]:
+            entry["gateway"] = route.get("gateway")
+        if kind == "wifi" and ip:
+            entry["ssid"], entry["signal_dbm"] = _wifi_details(runner, name)
+        entries.append(entry)
+    result["interfaces"] = entries
+    # The internet connection wins (a SICP cable to the screen has an address but no route); without a route
+    # a cable wins over wifi, as before.
+    candidates = [e for e in entries if e["ip"]]
+    candidates.sort(key=lambda e: (not e["default"], e["kind"] == "wifi"))
     if candidates:
         chosen = candidates[0]
-        result["ip"] = _ipv4(chosen)
-        result["mac"] = chosen.get("address")
-        if chosen["ifname"].startswith("wl"):
-            result["kind"] = "wifi"
-            result["ssid"], result["signal_dbm"] = _wifi_details(runner, chosen["ifname"])
-        else:
-            result["kind"] = "lan"
+        result.update(kind="wifi" if chosen["kind"] == "wifi" else "lan", ip=chosen["ip"], mac=chosen["mac"],
+                      ssid=chosen["ssid"], signal_dbm=chosen["signal_dbm"])
     return result
 
 
@@ -233,7 +280,8 @@ def _updates(runner, paths, now):
 def collect(runner, paths, now, power_status=None):
     """`power_status` is the last known status text of the power module."""
     return {
-        "network": _safe(_network, runner) or {"kind": None, "ssid": None, "signal_dbm": None, "ip": None, "mac": None},
+        "network": _safe(_network, runner) or {"kind": None, "ssid": None, "signal_dbm": None, "ip": None, "mac": None,
+                                            "interfaces": []},
         "system": _system(runner, paths),
         "display": _display(runner, paths, power_status),
         "updates": _updates(runner, paths, now),
