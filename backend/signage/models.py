@@ -423,6 +423,10 @@ class Screen(models.Model):
         help_text="Auflösung als BREITExHÖHE@HZ, leer = automatisch")
     OUTPUT_TRANSFORM_CHOICES = [('normal', 'Keine'), ('90', '90°'), ('180', '180°'), ('270', '270°')]
     output_transform = models.CharField(max_length=6, choices=OUTPUT_TRANSFORM_CHOICES, default='normal')
+    # Web proxy for the Pi (school WLAN): null = keep what the Pi has, '' = none, else http://host:port.
+    # The agent only uses it while it answers, so it can be set before the network switch.
+    proxy = models.CharField(max_length=255, null=True, blank=True,
+        help_text="http://host:port, leer = kein Proxy, null = wie am Pi eingerichtet")
 
     # On air per screen; status and text are global in MonitorSettings. Outside its schedule an enabled
     # screen switches on and shows on air full screen.

@@ -7,6 +7,8 @@ import time
 import uuid
 from datetime import datetime, timezone
 
+from .proxy import PROXY
+
 log = logging.getLogger("stagedesk_agent.updater")
 TOTAL_LIMIT = 60 * 60
 GATE_TIMEOUT = 30
@@ -69,7 +71,11 @@ class Updater:
         remaining = deadline - self.clock()
         if remaining <= 0:
             return None
-        return self.runner.run(list(args), timeout=remaining)
+        args = list(args)
+        if "apt-get" in args:  # the school network only lets apt out through its proxy
+            at = args.index("apt-get") + 1
+            args[at:at] = PROXY.apt_options()
+        return self.runner.run(args, timeout=remaining)
 
     def _apply(self, manual):
         deadline = self.clock() + TOTAL_LIMIT

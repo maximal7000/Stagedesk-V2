@@ -13,6 +13,7 @@ from typing import Any, Callable
 
 from .power import KIOSK_USER, METHODS, wayland_command
 from .power_probe import probe
+from .proxy import PROXY
 
 log = logging.getLogger("stagedesk_agent.commands")
 MAX_SCREENSHOT = 15 * 1024 * 1024
@@ -32,7 +33,7 @@ class PlaceholderUpdater:
         return {"ok": False, "text": "Updates folgen mit dem nächsten Agent-Update"}
 
 
-def upload_screenshot(server, token, png, opener=urllib.request.urlopen):
+def upload_screenshot(server, token, png, opener=PROXY.urlopen):
     boundary = uuid.uuid4().hex
     body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"screenshot.png\"\r\n"
             "Content-Type: image/png\r\n\r\n").encode() + png + f"\r\n--{boundary}--\r\n".encode()

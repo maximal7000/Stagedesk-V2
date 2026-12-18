@@ -5,6 +5,7 @@ import threading
 from urllib.parse import urlsplit
 
 from .config import backoff_delays
+from .proxy import PROXY
 
 log = logging.getLogger("stagedesk_agent.connection")
 AUTH_FAILED_CODE = 4003
@@ -24,7 +25,8 @@ class WebsocketTransport:
         import websocket
         self._ws = websocket
         self._conn = websocket.create_connection(
-            url, header=[f"{k}: {v}" for k, v in headers.items()], timeout=RECV_TIMEOUT)
+            url, header=[f"{k}: {v}" for k, v in headers.items()], timeout=RECV_TIMEOUT,
+            **PROXY.websocket_options())
 
     def recv(self):
         ws = self._ws

@@ -2,6 +2,9 @@
 # Usage: curl -fsSL <server>/api/signage/agent/install.sh | sudo bash
 # Idempotent: a second run updates package and services and keeps the pairing.
 # Another server address (e.g. for testing): sudo STAGEDESK_SERVER=https://server bash install.sh
+# A network that only allows the web through a proxy (e.g. http://webcache:3128):
+#   curl -fsSL -x http://webcache:3128 <server>/api/signage/agent/install.sh | sudo STAGEDESK_PROXY=http://webcache:3128 bash
+# The agent keeps the proxy and only uses it while it answers. STAGEDESK_PROXY= (empty) removes it.
 set -euo pipefail
 
 PLACEHOLDER="__STAGEDESK_""SERVER__"
@@ -15,6 +18,8 @@ work=""
 PACKAGE_CHANGED=0
 UNITS_CHANGED_AGENT=0
 UNITS_CHANGED_KIOSK=0
+PROXY="${STAGEDESK_PROXY-}"
+APT_PROXY=()
 PACKAGES=(python3-websocket cage cec-utils ddcutil wlr-randr grim iw curl ca-certificates)
 
 cleanup() { [ -z "$work" ] || rm -rf "$work"; }
@@ -38,6 +43,14 @@ check_system() {
     *"$PLACEHOLDER"*|"") die "Server-URL fehlt. Den Installationsbefehl vom Stagedesk-Server verwenden oder STAGEDESK_SERVER setzen." ;;
   esac
   SERVER="${SERVER%/}"
+  if [ -n "$PROXY" ]; then
+    [[ "$PROXY" =~ ^http://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?:[0-9]{1,5}/?$ ]] || die "STAGEDESK_PROXY ungültig, erwartet zum Beispiel http://webcache:3128."
+    PROXY="${PROXY%/}"
+    # curl and the Python downloads of this script use the environment, apt gets it explicitly.
+    export http_proxy="$PROXY" https_proxy="$PROXY"
+    APT_PROXY=(-o "Acquire::http::Proxy=$PROXY" -o "Acquire::https::Proxy=$PROXY")
+    say "Proxy: $PROXY"
+  fi
 }
 
 # apt-cache show also succeeds for names that are only referenced; only a candidate version is installable.
@@ -46,14 +59,14 @@ has_candidate() { LC_ALL=C apt-cache policy "$1" 2>/dev/null | grep -Eq '^[[:spa
 install_packages() {
   say "1/6 Pakete installieren"
   export DEBIAN_FRONTEND=noninteractive
-  apt-get update </dev/null
+  apt-get "${APT_PROXY[@]}" update </dev/null
   # On Bookworm the package is chromium; chromium-browser only as a fallback for other sources.
   local browser=chromium
   has_candidate chromium || browser=chromium-browser
   # Newer Debian releases ship xcursorgen as its own package instead of inside x11-apps.
   local cursorgen=x11-apps
   has_candidate xcursorgen && cursorgen=xcursorgen
-  apt-get install -y --no-install-recommends "${PACKAGES[@]}" "$browser" "$cursorgen" </dev/null
+  apt-get "${APT_PROXY[@]}" install -y --no-install-recommends "${PACKAGES[@]}" "$browser" "$cursorgen" </dev/null
 }
 
 install_package() {
@@ -98,8 +111,10 @@ write_config() {
   say "3/6 Konfiguration und Dienste anlegen"
   install -d -m 700 -o root -g root "$CONFIG_DIR"
   install -d -m 755 -o root -g root "$STATE_DIR"
-  # config.json: only set the server address, an existing pairing is kept.
-  STAGEDESK_CONFIG="$CONFIG_DIR/config.json" STAGEDESK_SERVER_URL="$SERVER" python3 - <<'PY'
+  # config.json: only set the server address (and the proxy when STAGEDESK_PROXY is set, empty removes it);
+  # an existing pairing is kept.
+  STAGEDESK_CONFIG="$CONFIG_DIR/config.json" STAGEDESK_SERVER_URL="$SERVER" STAGEDESK_PROXY_SET="${STAGEDESK_PROXY+1}" \
+    STAGEDESK_PROXY_URL="$PROXY" python3 - <<'PY'
 import json, os
 path, server = os.environ["STAGEDESK_CONFIG"], os.environ["STAGEDESK_SERVER_URL"]
 try:
@@ -110,6 +125,8 @@ try:
 except (OSError, ValueError):
     data = {}
 data["server"] = server
+if os.environ.get("STAGEDESK_PROXY_SET"):
+    data["proxy"] = os.environ["STAGEDESK_PROXY_URL"]
 fd = os.open(path + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
 with os.fdopen(fd, "w", encoding="utf-8") as handle:
     json.dump(data, handle, indent=2)
@@ -196,7 +213,8 @@ start_services() {
   systemctl daemon-reload
   systemctl enable --now stagedesk-agent.service stagedesk-kiosk.service
   # On the first run enable --now starts both services; on a rerun restart only on changes.
-  if [ "$PACKAGE_CHANGED" = "1" ] || [ "$UNITS_CHANGED_AGENT" = "1" ]; then
+  # A running agent only reads config.json at its start (and would write its old proxy back).
+  if [ "$PACKAGE_CHANGED" = "1" ] || [ "$UNITS_CHANGED_AGENT" = "1" ] || [ -n "${STAGEDESK_PROXY+1}" ]; then
     systemctl restart stagedesk-agent.service
   fi
   if [ "$UNITS_CHANGED_KIOSK" = "1" ]; then

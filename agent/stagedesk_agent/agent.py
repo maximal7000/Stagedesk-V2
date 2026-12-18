@@ -14,6 +14,7 @@ from .timers import write_timers
 from .updater import Updater
 from .commands import CommandContext, PlaceholderUpdater, execute
 from .config import Config
+from .proxy import PROXY
 from .connection import Connection
 from .kiosk import Kiosk
 from .local_pages import LocalPages
@@ -101,7 +102,7 @@ class Agent:
         output = None
         if self.kiosk is not None:
             self.kiosk.set_output(self.config.output_mode, self.config.output_transform)
-            output = self.kiosk.output
+            output = (self.kiosk.output, getattr(self.kiosk, "proxy", ""))
         if url == self._kiosk_url and output == self._kiosk_output:
             return
         try:
@@ -114,6 +115,17 @@ class Agent:
             return
         self._kiosk_url = url
         self._kiosk_output = output
+
+    def _apply_proxy(self):
+        """A changed proxy also changes kiosk.env, so the next _set_kiosk restarts Chromium with the new policy."""
+        PROXY.configure(self.config.proxy)
+        if not hasattr(self.kiosk, "set_proxy"):
+            return
+        self.kiosk.set_proxy(PROXY.url)
+        try:
+            self.kiosk.ensure_browser_policy()
+        except Exception:
+            log.exception("browser policy failed")
 
     def request_stop(self):
         """Signal-safe: only sets the event (no locks, no I/O). The watcher thread does the closing."""
@@ -402,6 +414,7 @@ class Agent:
             recovered = outages > self._outages_seen
             self._outages_seen = outages
             kiosk_before = (self._kiosk_url, self._kiosk_output)
+            self._apply_proxy()
             if self.config.kiosk_url:
                 self._set_kiosk(self.config.kiosk_url)
             if recovered and self.kiosk is not None and (self._kiosk_url, self._kiosk_output) == kiosk_before:
@@ -501,6 +514,7 @@ def main():
     signal.signal(signal.SIGUSR2, lambda *_: early.__setitem__("reboot", True))
     paths = Paths()
     config = Config.load(paths)
+    PROXY.configure(config.proxy)
     pages = LocalPages()
     runner = Runner()
     cec_session = CecSession()
@@ -515,6 +529,7 @@ def main():
         agent.request_update()
     if early["reboot"]:
         agent.request_daily_reboot()
+    agent.kiosk.set_proxy(PROXY.url)
     try:
         if agent.kiosk.ensure_browser_policy() and agent.kiosk.is_running():
             agent.kiosk.restart()

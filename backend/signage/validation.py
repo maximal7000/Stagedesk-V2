@@ -299,6 +299,8 @@ def validate_power_test_params(params):
 
 # Same pattern as the agent (kiosk.OUTPUT_MODE); wlr-randr gets it as --mode.
 OUTPUT_MODE = re.compile(r'^\d{3,5}x\d{3,5}(@\d{1,3}(\.\d{1,6})?)?$')
+# Same form the agent accepts (agent/stagedesk_agent/proxy.py): http://host:port, no credentials or path.
+PROXY_URL = re.compile(r'^http://([A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?):(\d{1,5})/?$')
 
 
 def validate_screen_device_data(data: dict, current_method: str, current_config: dict) -> None:
@@ -310,6 +312,12 @@ def validate_screen_device_data(data: dict, current_method: str, current_config:
         data['output_mode'] = mode
     if 'update_window' in data:
         validate_update_window(data['update_window'])
+    if data.get('proxy') is not None:  # null = keep what the Pi has
+        proxy = data['proxy'].strip()
+        match = PROXY_URL.match(proxy)
+        if proxy and not (match and 0 < int(match.group(2)) < 65536):
+            raise HttpError(422, "Proxy ungültig (zum Beispiel http://webcache:3128).")
+        data['proxy'] = f"http://{match.group(1)}:{int(match.group(2))}" if proxy else ''
     method = data.get('power_method', current_method)
     if 'power_config' in data:
         validate_power_config(method, data['power_config'])

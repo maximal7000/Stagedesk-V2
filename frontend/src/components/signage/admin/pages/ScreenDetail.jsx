@@ -23,7 +23,7 @@ import PowerCheck from '../shared/PowerCheck'
 import { isPaired } from '../shared/deviceCommands'
 import {
   COLOR_SCHEME_OPTIONS, DEVICE_FIELDS, DISPLAY_FIELDS, ON_AIR_DISPLAY_OPTIONS, ON_AIR_SIDE_OPTIONS, ORIENTATION_OPTIONS,
-  OUTPUT_TRANSFORM_OPTIONS, OVERRIDE_CLEAR, POWER_FIELDS,
+  OUTPUT_TRANSFORM_OPTIONS, OVERRIDE_CLEAR, POWER_FIELDS, PROXY_MODE_OPTIONS, proxyMode,
   POWER_METHOD_OPTIONS, POWER_MODE_OPTIONS, SCALE_OPTIONS, WEEKDAY_OPTIONS, activeOverride, cecLabel, configFor, deviceDefaults, devicePayload,
   deviceProblems, formatOutputMode, isPortraitTransform, kioskUrl, lastReport, outputModeOptions, overridePayload, overrideProblem, pickFields,
   sectionPayload,
@@ -302,6 +302,45 @@ function OutputSection({ device, deviceRow, canDevices, orientation, onOrientati
   )
 }
 
+function proxyNow(report) {
+  if (!report || !report.configured) return null
+  return report.active ? 'Gerade über den Proxy.' : 'Gerade direkt, der Proxy antwortet nicht.'
+}
+
+function NetworkSection({ device, deviceRow, canDevices, problem }) {
+  const ids = { url: useId() }
+  const values = deviceDefaults(device.draft)
+  const disabled = !canDevices || device.saving
+  const mode = proxyMode(values.proxy)
+  const now = proxyNow(deviceRow?.telemetry?.proxy)
+  const changeMode = (value) => {
+    if (value === 'keep') device.set('proxy', null)
+    else if (value === 'none') device.set('proxy', '')
+    else if (mode !== 'proxy') device.set('proxy', 'http://')
+  }
+  return (
+    <Section title="Netzwerk" data-section="network"
+      aside={!canDevices ? <span className="text-xs text-fg-subtle">Nur lesend, Recht für Geräte fehlt</span> : null}>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Web-Proxy"
+          help={mode === 'keep'
+            ? 'Der Pi behält, was bei ihm eingerichtet ist (bei der Installation oder zuletzt hier).'
+            : mode === 'none' ? 'Der Pi geht direkt ins Internet.' : 'Für Netze, die nur über einen Proxy ins Internet lassen. Antwortet der Proxy nicht, geht der Pi direkt raus.'}>
+          <Segmented label="Web-Proxy" options={PROXY_MODE_OPTIONS} value={mode} disabled={disabled} onChange={changeMode} />
+        </Field>
+        {mode === 'proxy' && (
+          <Field label="Proxy-Adresse" htmlFor={ids.url} help={problem ? null : now}>
+            <input id={ids.url} type="text" inputMode="url" spellCheck={false} value={values.proxy} disabled={disabled}
+              placeholder="http://webcache:3128" onChange={(e) => device.set('proxy', e.target.value)} className={fieldClass} />
+            {problem && <p className="text-xs text-bad mt-1.5">{problem}</p>}
+          </Field>
+        )}
+      </div>
+      {mode !== 'proxy' && now && <p className="text-xs text-fg-subtle mt-3">{now}</p>}
+    </Section>
+  )
+}
+
 function OverrideSection({ screen, views, now, canEdit, onApply, onClear, busy }) {
   const ids = { view: useId(), until: useId() }
   const [viewId, setViewId] = useState('')
@@ -524,8 +563,8 @@ export default function ScreenDetail() {
       toast.error('Zeitplan oder Ausnahmen unvollständig.')
       return
     }
-    if (deviceDraft.changedCount && (deviceIssues.window || Object.values(deviceIssues.config).some(Boolean))) {
-      toast.error(deviceIssues.window || Object.values(deviceIssues.config).find(Boolean))
+    if (deviceDraft.changedCount && (deviceIssues.window || deviceIssues.proxy || Object.values(deviceIssues.config).some(Boolean))) {
+      toast.error(deviceIssues.window || deviceIssues.proxy || Object.values(deviceIssues.config).find(Boolean))
       return
     }
     const sections = [['display', display], ['power', power], ['device', deviceDraft]].filter(([, d]) => d.changedCount > 0)
@@ -674,6 +713,7 @@ export default function ScreenDetail() {
                 <OutputSection device={deviceDraft} deviceRow={device} canDevices={canDevices} orientation={display.draft.orientation}
                   onOrientation={canSetup ? (v) => display.set('orientation', v) : null} />
               )}
+              {(canDevices || isPaired(device)) && <NetworkSection device={deviceDraft} deviceRow={device} canDevices={canDevices} problem={deviceIssues.proxy} />}
               {(canDevices || isPaired(device)) && <UpdatesSection device={deviceDraft} canDevices={canDevices} problem={deviceIssues.window} />}
               {canSetup && <KioskSection screen={screen} onRegenerate={() => setConfirmKey(true)} />}
               {canDevices && <DeviceLog screenId={screenId} reloadKey={logKey} />}

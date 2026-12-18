@@ -49,6 +49,8 @@ URL="${KIOSK_URL:-http://127.0.0.1:8765/}"
 # Wait for the network (about 60 s at most) so Chromium does not load its error page.
 for _ in $(seq 1 30); do
   curl -sf --max-time 3 "$URL" -o /dev/null && break
+  # A network that only allows the web through a proxy (KIOSK_PROXY from the admin).
+  [ -n "${KIOSK_PROXY:-}" ] && curl -sf --max-time 3 -x "$KIOSK_PROXY" "$URL" -o /dev/null && break
   sleep 2
 done
 

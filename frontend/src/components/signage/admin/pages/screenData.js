@@ -8,7 +8,22 @@ export const DISPLAY_FIELDS = ['name', 'location', 'default_view_id', 'scale', '
   'on_air_enabled', 'on_air_display', 'on_air_side']
 export const POWER_FIELDS = ['power_mode', 'schedule', 'off_during_holidays', 'power_exceptions']
 // The backend needs signage.devices for these fields.
-export const DEVICE_FIELDS = ['power_method', 'power_config', 'auto_updates', 'update_window', 'daily_reboot', 'output_mode', 'output_transform']
+export const DEVICE_FIELDS = ['power_method', 'power_config', 'auto_updates', 'update_window', 'daily_reboot', 'output_mode', 'output_transform', 'proxy']
+
+// proxy: null = keep what the Pi has, '' = none, else http://host:port (backend validation.PROXY_URL).
+export const PROXY_MODE_OPTIONS = [
+  { value: 'keep', label: 'Wie am Pi' },
+  { value: 'none', label: 'Kein Proxy' },
+  { value: 'proxy', label: 'Proxy' },
+]
+export const proxyMode = (proxy) => (proxy == null ? 'keep' : proxy === '' ? 'none' : 'proxy')
+const PROXY_URL = /^http:\/\/([A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?):(\d{1,5})\/?$/
+export function proxyProblem(proxy) {
+  if (proxy == null || proxy === '') return ''
+  const match = PROXY_URL.exec(proxy.trim())
+  const port = match ? Number(match[2]) : 0
+  return port > 0 && port < 65536 ? '' : 'Proxy ungültig (zum Beispiel http://webcache:3128).'
+}
 
 export const POWER_METHOD_OPTIONS = [
   { value: 'none', label: 'Keine Steuerung' },
@@ -60,6 +75,7 @@ export function deviceDefaults(draft) {
     daily_reboot: draft?.daily_reboot ?? true,
     output_mode: draft?.output_mode ?? '',
     output_transform: draft?.output_transform ?? 'normal',
+    proxy: draft?.proxy ?? null,
   }
 }
 
@@ -147,6 +163,8 @@ export function devicePayload(draft, original) {
   for (const key of ['auto_updates', 'update_window', 'daily_reboot', 'output_mode', 'output_transform']) {
     if (draft[key] !== undefined && !sameValue(draft[key], original?.[key])) out[key] = draft[key]
   }
+  const proxy = typeof draft.proxy === 'string' ? draft.proxy.trim() : draft.proxy
+  if (proxy !== undefined && !sameValue(proxy ?? null, original?.proxy ?? null)) out.proxy = proxy
   if (!sameValue(draft.power_method, original?.power_method) || !sameValue(draft.power_config, original?.power_config)) {
     const method = draft.power_method ?? 'none'
     out.power_method = method
@@ -158,7 +176,8 @@ export function devicePayload(draft, original) {
 const timeOk = (v) => /^([01]\d|2[0-3]):[0-5]\d$/.test(v ?? '')
 
 export function deviceProblems(draft, original) {
-  const problems = { window: '', config: {} }
+  const problems = { window: '', config: {}, proxy: '' }
+  if (draft && !sameValue(draft.proxy ?? null, original?.proxy ?? null)) problems.proxy = proxyProblem(draft.proxy)
   const w = draft?.update_window
   if (w && !sameValue(w, original?.update_window)) {
     if (!timeOk(w.from) || !timeOk(w.until)) problems.window = 'Von oder bis ungültig (HH:MM).'

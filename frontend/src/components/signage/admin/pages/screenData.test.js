@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  COLOR_SCHEME_OPTIONS, DEVICE_FIELDS, POWER_CONFIG_DEFAULTS, deviceDefaults, deviceProblems, formatOutputMode, outputModeOptions, devicePayload, DISPLAY_FIELDS, OVERRIDE_CLEAR, POWER_FIELDS, activeOverride, cecLabel, kioskUrl, lastReport, overridePayload, overrideProblem,
+  COLOR_SCHEME_OPTIONS, DEVICE_FIELDS, proxyMode, proxyProblem, POWER_CONFIG_DEFAULTS, deviceDefaults, deviceProblems, formatOutputMode, outputModeOptions, devicePayload, DISPLAY_FIELDS, OVERRIDE_CLEAR, POWER_FIELDS, activeOverride, cecLabel, kioskUrl, lastReport, overridePayload, overrideProblem,
   pickFields, powerSummary, sectionPayload,
 } from './screenData'
 
@@ -142,8 +142,8 @@ describe('Geräte-Felder', () => {
   })
 
   it('DEVICE_FIELDS und pickFields', () => {
-    expect(DEVICE_FIELDS).toEqual(['power_method', 'power_config', 'auto_updates', 'update_window', 'daily_reboot', 'output_mode', 'output_transform'])
-    expect(pickFields(screen, DEVICE_FIELDS)).toEqual(orig)
+    expect(DEVICE_FIELDS).toEqual(['power_method', 'power_config', 'auto_updates', 'update_window', 'daily_reboot', 'output_mode', 'output_transform', 'proxy'])
+    expect(pickFields(screen, DEVICE_FIELDS)).toEqual({ ...orig, proxy: undefined })
   })
 
   it('Standardwerte je Methode (Ruling R4)', () => {
@@ -216,5 +216,34 @@ describe('Geräte-Felder', () => {
 
   it('sectionPayload device nutzt das Original', () => {
     expect(sectionPayload('device', { ...orig, auto_updates: false }, orig)).toEqual({ auto_updates: false })
+  })
+})
+
+describe('Proxy', () => {
+  const orig = { power_method: 'none', power_config: {}, proxy: null }
+
+  it('null behält, leer heißt kein Proxy, sonst die Adresse', () => {
+    expect(proxyMode(null)).toBe('keep')
+    expect(proxyMode(undefined)).toBe('keep')
+    expect(proxyMode('')).toBe('none')
+    expect(proxyMode('http://webcache:3128')).toBe('proxy')
+  })
+
+  it('schickt nur eine geänderte Einstellung, getrimmt', () => {
+    expect(devicePayload(orig, orig)).toEqual({})
+    expect(devicePayload({ ...orig, proxy: ' http://webcache:3128 ' }, orig)).toEqual({ proxy: 'http://webcache:3128' })
+    expect(devicePayload({ ...orig, proxy: '' }, orig)).toEqual({ proxy: '' })
+    expect(devicePayload({ ...orig, proxy: null }, { ...orig, proxy: '' })).toEqual({ proxy: null })
+  })
+
+  it('prüft die Adresse wie der Server', () => {
+    expect(proxyProblem('http://webcache:3128/')).toBe('')
+    expect(proxyProblem('')).toBe('')
+    expect(proxyProblem(null)).toBe('')
+    for (const bad of ['http://', 'webcache:3128', 'https://webcache:3128', 'http://u:p@webcache:3128', 'http://webcache:0', 'http://webcache:70000']) {
+      expect(proxyProblem(bad)).toMatch(/Proxy ungültig/)
+    }
+    expect(deviceProblems({ ...orig, proxy: 'http://' }, orig).proxy).toMatch(/Proxy ungültig/)
+    expect(deviceProblems(orig, orig).proxy).toBe('')
   })
 })

@@ -91,12 +91,12 @@ def create_screen(request, payload: ScreenCreateSchema):
 
 
 AGENT_HELLO_FIELDS = {'slug', 'power_method', 'power_config', 'auto_updates', 'update_window', 'daily_reboot',
-                      'output_mode', 'output_transform'}
+                      'output_mode', 'output_transform', 'proxy'}
 SCREEN_POWER_FIELDS = {'power_mode', 'schedule', 'power_exceptions', 'off_during_holidays', 'off_until'}
 NON_NULL_DEVICE_FIELDS = ('power_method', 'auto_updates', 'daily_reboot', 'output_transform')
 NON_NULL_SCREEN_FIELDS = NON_NULL_DEVICE_FIELDS + ('color_scheme', 'on_air_enabled', 'on_air_display', 'on_air_side')
 SCREEN_DEVICE_FIELDS = {'power_method', 'power_config', 'auto_updates', 'update_window', 'daily_reboot',
-                        'output_mode', 'output_transform'}
+                        'output_mode', 'output_transform', 'proxy'}
 
 
 @router.put("/screens/{int:id}", response=ScreenListSchema, auth=keycloak_auth)
